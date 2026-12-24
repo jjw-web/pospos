@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
-import type { OrderItem, PaymentMethod, QRAccount } from '../src/types';
+import type { MenuCategory, OrderItem, PaymentMethod, QRAccount } from '../src/types';
 import { QR_ACCOUNTS } from '../constants';
 import { useQRManager } from '../src/hooks/useQRManager';
 import { formatReceiptText, copyTextToClipboard } from '../src/lib/receipt';
@@ -22,6 +22,7 @@ interface PaymentMethodModalProps {
   receipt?: {
     tableLabel: string;
     items: OrderItem[];
+    menuCategories?: MenuCategory[];
   };
 }
 
@@ -37,7 +38,20 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
   const [pendingDynamic, setPendingDynamic] = useState<ModalQRAccount | null>(null);
   const [dynamicQR, setDynamicQR] = useState<{ dataUrl: string; account: ModalQRAccount } | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+
+  // Chốt thanh toán ngay lần chọn đầu: double-tap trước khi modal kịp unmount
+  // sẽ tạo hai bill trùng nhau cho cùng một đơn.
+  const handleSelect = (method: PaymentMethod) => {
+    if (submitted) return;
+    setSubmitted(true);
+    onSelect(method);
+  };
+
+  // QR tự thêm chưa có method lưu sẵn: suy từ BIN (BIDV 970418), còn lại JJW
+  const resolveAccountMethod = (account: ModalQRAccount): PaymentMethod =>
+    account.method ?? (account.bankBin === '970418' ? 'BIDV' : 'JJW');
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const hintTimeoutRef = useRef<number>();
 
@@ -68,17 +82,26 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
 
   // ─── Wake Lock: giữ màn hình sáng khi show QR fullscreen ──────────────────
   useEffect(() => {
-    if (dynamicQR && 'wakeLock' in navigator) {
-      navigator.wakeLock
-        .request('screen')
-        .then((lock) => {
-          wakeLockRef.current = lock;
-        })
-        .catch(() => {}); // user từ chối thì thôi
-    }
+    if (!dynamicQR || !('wakeLock' in navigator)) return;
+    let cancelled = false;
+    let lock: WakeLockSentinel | null = null;
+    navigator.wakeLock
+      .request('screen')
+      .then((l) => {
+        // Đã đóng trước khi request resolve: nhả ngay, không giữ sáng rò rỉ
+        if (cancelled) {
+          void l.release().catch(() => {});
+          return;
+        }
+        lock = l;
+        wakeLockRef.current = l;
+      })
+      .catch(() => {}); // user từ chối thì thôi
     return () => {
+      cancelled = true;
       wakeLockRef.current?.release().catch(() => {});
       wakeLockRef.current = null;
+      void lock?.release().catch(() => {});
     };
   }, [dynamicQR]);
 
@@ -171,6 +194,7 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
       tableLabel: receipt.tableLabel,
       items: receipt.items,
       total,
+      menuCategories: receipt.menuCategories,
     });
   };
 
@@ -237,13 +261,25 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
                 📋 Sao chép hóa đơn
               </button>
               <div style={{ height: '1px', backgroundColor: '#e0e0', margin: '10px 0' }} />
-              <button style={btnBase} onClick={() => onSelect('Cash')}>
+              <button
+                style={{ ...btnBase, ...(submitted ? { opacity: 0.5 } : {}) }}
+                disabled={submitted}
+                onClick={() => handleSelect('Cash')}
+              >
                 💵 Cash (Tiền mặt)
               </button>
-              <button style={btnBase} onClick={() => onSelect('BIDV')}>
+              <button
+                style={{ ...btnBase, ...(submitted ? { opacity: 0.5 } : {}) }}
+                disabled={submitted}
+                onClick={() => handleSelect('BIDV')}
+              >
                 🏦 BIDV
               </button>
-              <button style={btnBase} onClick={() => onSelect('JJW')}>
+              <button
+                style={{ ...btnBase, ...(submitted ? { opacity: 0.5 } : {}) }}
+                disabled={submitted}
+                onClick={() => handleSelect('JJW')}
+              >
                 💳 JJW
               </button>
               <button style={blueBtn} onClick={() => setScreen('qrList')}>
@@ -270,7 +306,12 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
           {/* Màn hình danh sách QR */}
           {screen === 'qrList' && !pendingDynamic && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {activeQRAccounts.map((account) => (
+              {!qrManager.isLoaded && (
+                <p style={{ textAlign: 'center', color: 'rgba(255,255,255,0.7)', fontSize: '14px', margin: '8px 0' }}>
+                  Đang tải danh sách QR…
+                </p>
+              )}
+              {(qrManager.isLoaded ? activeQRAccounts : []).map((account) => (
                 <div key={account.id} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <span style={{ flex: 1, color: '#fff', fontSize: '15px', fontWeight: 600 }}>
                     {account.name.replace('QR ', '')}
@@ -297,10 +338,10 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
                       width: 'auto',
                       padding: '14px 16px',
                       fontSize: '20px',
+                      ...(submitted ? { opacity: 0.5 } : {}),
                     }}
-                    onClick={() => {
-                      onSelect(account.method || 'JJW');
-                    }}
+                    disabled={submitted}
+                    onClick={() => handleSelect(resolveAccountMethod(account))}
                     title="Xác nhận thu tiền"
                   >
                     ✅
@@ -363,7 +404,13 @@ const PaymentMethodModal: React.FC<PaymentMethodModalProps> = ({
                   ← Sửa lại
                 </button>
                 <button
-                  style={{ ...blueBtn, flex: 1, width: 'auto', fontWeight: 700 }}
+                  style={{
+                    ...blueBtn,
+                    flex: 1,
+                    width: 'auto',
+                    fontWeight: 700,
+                    ...(generating ? { opacity: 0.6 } : {}),
+                  }}
                   onClick={handleConfirmDynamic}
                   disabled={generating}
                 >

@@ -79,7 +79,7 @@ const OrderItemRow: React.FC<OrderItemRowProps> = ({
           </button>
         </div>
 
-        {item.note && (
+        {item.note?.trim() && (
           <div style={{ fontSize: '13px', color: '#e74c3c', marginTop: '4px' }}>{item.note}</div>
         )}
 

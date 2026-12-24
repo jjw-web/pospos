@@ -33,6 +33,7 @@ const HistoryView: React.FC<HistoryViewProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [selectedBills, setSelectedBills] = useState<number[]>([]);
+  const [capturingBillId, setCapturingBillId] = useState<number | null>(null);
   const [exportedImageUrl, setExportedImageUrl] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
@@ -75,12 +76,18 @@ const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   const handleExportSelected = async () => {
-    if (selectedBills.length === 0) return;
+    // Xuất ảnh chỉ chụp đúng một bill — khóa ở ActionBar, chốt thêm tại đây
+    if (selectedBills.length !== 1) return;
     const bill = history.find((b) => b.id === selectedBills[0]);
     if (!bill) return;
     const element = cardRefs.current.get(bill.id);
     if (!element) return;
+    // Ẩn checkbox + viền chọn khỏi ảnh chụp bằng cờ isCapturing
+    setCapturingBillId(bill.id);
     try {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
       // Native (RAM thấp): pixelRatio 1 để tránh Jetsam kill WebView;
       // web giữ pixelRatio 2 cho ảnh nét
       const dataUrl = await toPng(element, {
@@ -90,11 +97,13 @@ const HistoryView: React.FC<HistoryViewProps> = ({
       setExportedImageUrl(dataUrl);
     } catch (err) {
       console.error('Lỗi xuất ảnh:', err);
+    } finally {
+      setCapturingBillId(null);
     }
   };
 
   const handleRevertSelected = () => {
-    if (selectedBills.length === 0 || !onRevertBill) return;
+    if (selectedBills.length !== 1 || !onRevertBill) return;
     const bill = history.find((b) => b.id === selectedBills[0]);
     if (bill) {
       setConfirm({
@@ -206,8 +215,10 @@ const HistoryView: React.FC<HistoryViewProps> = ({
             isSelected={selectedBills.includes(bill.id)}
             menuCategories={menuCategories}
             onToggleSelect={handleToggleSelect}
+            isCapturing={capturingBillId === bill.id}
             cardRef={(el) => {
               if (el) cardRefs.current.set(bill.id, el);
+              else cardRefs.current.delete(bill.id);
             }}
           />
         ))

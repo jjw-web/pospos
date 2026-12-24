@@ -4,6 +4,8 @@ export interface OrderCounts {
   mainCount: number;
   toppingCount: number;
   snackCount: number;
+  shipCount: number;
+  otherCount: number;
 }
 
 /**
@@ -53,24 +55,33 @@ export function countOrderItems(items: OrderItem[], menuCategories: MenuCategory
   let mainCount = 0;
   let toppingCount = 0;
   let snackCount = 0;
+  let shipCount = 0;
+  let otherCount = 0;
 
   safeItems.forEach((item) => {
-    const categoryName = itemToCategoryMap.get(item.menuItem.id) ?? 'Khác';
-    const lower = categoryName.toLowerCase();
+    // Ưu tiên category snapshot đóng dấu lúc thêm món: món đã bị xóa khỏi
+    // menu hiện tại (kể cả trong bill cũ) vẫn được phân loại đúng thay vì
+    // rơi vào "Khác" rồi bị tính thành đồ uống.
+    const categoryName = item.menuItem.category ?? itemToCategoryMap.get(item.menuItem.id);
+    const lower = categoryName?.toLowerCase() ?? '';
     const qty = item.quantity;
     const extraToppings = item.toppings?.reduce((s, t) => s + t.quantity, 0) ?? 0;
 
-    if (lower.includes('topping')) {
+    if (!categoryName) {
+      otherCount += qty;
+    } else if (lower.includes('topping')) {
       toppingCount += qty;
     } else if (lower.includes('snack') || lower.includes('khai vị')) {
       snackCount += qty;
+    } else if (lower.includes('ship')) {
+      shipCount += qty;
     } else {
       mainCount += qty;
     }
     toppingCount += extraToppings;
   });
 
-  return { mainCount, toppingCount, snackCount };
+  return { mainCount, toppingCount, snackCount, shipCount, otherCount };
 }
 
 /**
@@ -88,7 +99,7 @@ export function groupItemsByCategory(
   const itemToCategoryMap = buildItemCategoryMap(menuCategories);
 
   return safeItems.reduce<Record<string, OrderItem[]>>((acc, item) => {
-    const cat = itemToCategoryMap.get(item.menuItem.id) ?? 'Khác';
+    const cat = item.menuItem.category ?? itemToCategoryMap.get(item.menuItem.id) ?? 'Khác';
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(item);
     return acc;

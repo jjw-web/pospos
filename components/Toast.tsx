@@ -10,7 +10,7 @@ const Toast: React.FC<ToastProps> = ({ message, onDone, durationMs = 2200 }) => 
   useEffect(() => {
     const t = window.setTimeout(onDone, durationMs);
     return () => window.clearTimeout(t);
-  }, [onDone, durationMs]);
+  }, [message, onDone, durationMs]);
 
   const style: React.CSSProperties = {
     position: 'fixed',

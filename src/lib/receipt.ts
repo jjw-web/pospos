@@ -1,10 +1,13 @@
-import type { OrderItem } from '../types';
+import type { MenuCategory, OrderItem } from '../types';
+import { groupItemsByCategory } from './order-utils';
 
 const LINE = '────────────────';
 
 /**
  * Format hóa đơn thành text để hiển thị hoặc chia sẻ.
- * @param params - Các tham số bao gồm shopName, tableLabel, items, total
+ * Các món được gom theo nhóm (ưu tiên category snapshot đóng dấu lúc thêm
+ * món, thiếu thì tra menu hiện tại) với tiêu đề nhóm in hoa.
+ * @param params - Các tham số bao gồm shopName, tableLabel, items, total, menuCategories
  * @returns Text hóa đơn đã format
  */
 export function formatReceiptText(params: {
@@ -12,27 +15,39 @@ export function formatReceiptText(params: {
   tableLabel: string;
   items: OrderItem[];
   total: number;
+  menuCategories?: MenuCategory[];
 }): string {
-  const { shopName = 'Bống Cà Phê', tableLabel, items, total } = params;
+  const { shopName = 'Bống Cà Phê', tableLabel, items, total, menuCategories } = params;
   const lines: string[] = [`🧾 ${shopName}`, LINE, `Bàn: ${tableLabel}`, ''];
 
-  items.forEach((row) => {
-    const mainTotal = row.menuItem.price * row.quantity;
-    const note = row.note ? `  (Ghi chú: ${row.note})` : '';
-    lines.push(
-      `• ${row.menuItem.name} × ${row.quantity} — ${mainTotal.toLocaleString('vi-VN')}đ${note}`
-    );
-    if (row.toppings && row.toppings.length > 0) {
-      row.toppings.forEach((topping) => {
-        lines.push(
-          `   + ${topping.name} × ${topping.quantity} — ${(topping.price * topping.quantity).toLocaleString('vi-VN')}đ`
-        );
-      });
-    }
-  });
+  const grouped = groupItemsByCategory(items, menuCategories ?? []);
+  const groupEntries = Object.entries(grouped);
+  // Chỉ một nhóm "Khác" (món cũ chưa có snapshot + không tra được menu)
+  // thì giữ định dạng phẳng như trước, khỏi hiện tiêu đề KHÁC vô nghĩa.
+  const showHeadings = !(groupEntries.length === 1 && groupEntries[0][0] === 'Khác');
 
+  for (const [category, rows] of groupEntries) {
+    if (showHeadings) lines.push(category.toUpperCase());
+    rows.forEach((row) => {
+      const mainTotal = row.menuItem.price * row.quantity;
+      const trimmedNote = row.note?.trim();
+      const note = trimmedNote ? `  (Ghi chú: ${trimmedNote})` : '';
+      lines.push(
+        `• ${row.menuItem.name} × ${row.quantity} — ${mainTotal.toLocaleString('vi-VN')}đ${note}`
+      );
+      if (row.toppings && row.toppings.length > 0) {
+        row.toppings.forEach((topping) => {
+          lines.push(
+            `   + ${topping.name} × ${topping.quantity} — ${(topping.price * topping.quantity).toLocaleString('vi-VN')}đ`
+          );
+        });
+      }
+    });
+    if (showHeadings) lines.push('');
+  }
+
+  if (!showHeadings) lines.push('');
   lines.push(
-    '',
     LINE,
     `Tổng cộng: ${total.toLocaleString('vi-VN')}đ`,
     '',
@@ -68,20 +83,3 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-/**
- * Chia sẻ text qua Web Share API (nếu có) hoặc copy vào clipboard.
- * @param text - Text cần chia sẻ
- * @param title - Title cho Web Share API
- * @returns true nếu thành công
- */
-export async function shareReceiptText(text: string, title: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.share) {
-    try {
-      await navigator.share({ title, text });
-      return true;
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return true;
-    }
-  }
-  return copyTextToClipboard(text);
-}

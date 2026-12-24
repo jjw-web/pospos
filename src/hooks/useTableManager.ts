@@ -26,7 +26,14 @@ async function loadTablesFromDB(): Promise<Map<number, TableData>> {
     console.error('[useTableManager] Khong co ban ghi ban hop le, dung ban mac dinh.');
   }
   if (result) {
-    result.value.forEach(([id, data]) => map.set(id, data));
+    result.value.forEach(([id, data]) => {
+      // Dữ liệu cũ có thể chứa nhiều dòng trùng menuItem.id (bug thêm món
+      // khi dòng đã có topping): hợp nhất ngay lúc tải để mọi thao tác
+      // theo id và key React hoạt động đúng. Tổng tiền không đổi.
+      const order =
+        data.order.length > 0 ? mergeOrderItems(data.order, []) : data.order;
+      map.set(id, order.length === data.order.length ? data : { ...data, order });
+    });
   }
 
   // Always ensure initial tables exist (e.g., new table added in app update)
@@ -44,16 +51,30 @@ export function useTableManager() {
   const [tables, setTables] = useState<Map<number, TableData>>(new Map());
   const [isLoaded, setIsLoaded] = useState(false);
   const lastPersistedTablesRef = useRef<string | null>(null);
+  // Bill id tăng đơn điệu: Date.now() trùng khi hai bill tạo cùng mili-giây
+  const lastBillIdRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
-    loadTablesFromDB().then((dbTables) => {
-      if (cancelled) return;
-      // Ghi nho chuoi vua load de effect persist khong ghi trung lai
-      lastPersistedTablesRef.current = JSON.stringify(Array.from(dbTables.entries()));
-      setTables(dbTables);
-      setIsLoaded(true);
-    });
+    loadTablesFromDB()
+      .then((dbTables) => {
+        if (cancelled) return;
+        // Ghi nho chuoi vua load de effect persist khong ghi trung lai
+        lastPersistedTablesRef.current = JSON.stringify(Array.from(dbTables.entries()));
+        setTables(dbTables);
+        setIsLoaded(true);
+      })
+      .catch((err) => {
+        // Lưới an toàn cuối: tải hỏng không được kẹt app ở màn hình chờ.
+        // Ref được neo vào fallback để effect persist không ghi đè dữ liệu
+        // thật đang nằm trong storage chỉ vì lần đọc này lỗi.
+        if (cancelled) return;
+        console.error('[useTableManager] Load tables that bai, dung ban mac dinh:', err);
+        const fallback = new Map(INITIAL_TABLES.map((t) => [t.id, t] as [number, TableData]));
+        lastPersistedTablesRef.current = JSON.stringify(Array.from(fallback.entries()));
+        setTables(fallback);
+        setIsLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -79,15 +100,25 @@ export function useTableManager() {
 
         let newOrder = [...table.order];
         itemsToAdd.forEach(({ menuItem, toppings }) => {
-          const hasTopping = toppings && toppings.length > 0;
-          const existingIdx = hasTopping
-            ? -1
-            : newOrder.findIndex((i) => i.menuItem.id === menuItem.id && !i.toppings?.length);
+          // Bất biến toàn app: một menuItem.id = một dòng. Không được tạo
+          // dòng thứ hai khi dòng cũ đã có topping — key React, cộng/trừ
+          // số lượng, ghi chú, topping đều thao tác theo id.
+          const existingIdx = newOrder.findIndex((i) => i.menuItem.id === menuItem.id);
 
           if (existingIdx >= 0) {
-            newOrder = newOrder.map((item, idx) =>
-              idx === existingIdx ? { ...item, quantity: item.quantity + 1 } : item
-            );
+            newOrder = newOrder.map((item, idx) => {
+              if (idx !== existingIdx) return item;
+              const mergedToppings = [...(item.toppings ?? [])];
+              for (const t of toppings ?? []) {
+                const ti = mergedToppings.findIndex((tp) => tp.id === t.id);
+                if (ti >= 0) {
+                  mergedToppings[ti] = { ...mergedToppings[ti], quantity: mergedToppings[ti].quantity + t.quantity };
+                } else {
+                  mergedToppings.push({ ...t });
+                }
+              }
+              return { ...item, quantity: item.quantity + 1, toppings: mergedToppings };
+            });
           } else {
             newOrder = [...newOrder, { menuItem, quantity: 1, toppings: toppings ?? [] }];
           }
@@ -229,8 +260,10 @@ export function useTableManager() {
       const table = tables.get(tableId);
       if (!table || table.order.length === 0) return null;
 
+      const billId = Math.max(Date.now(), lastBillIdRef.current + 1);
+      lastBillIdRef.current = billId;
       const bill: Bill = {
-        id: Date.now(),
+        id: billId,
         table: table.name,
         items: table.order,
         total: calcOrderTotal(table.order),
@@ -242,6 +275,12 @@ export function useTableManager() {
         const next = new Map(prev);
         const t = next.get(tableId);
         if (!t) return prev;
+        // Bàn "-hoàn-tác" chỉ sinh ra để chứa bill hoàn: thanh toán xong
+        // thì xóa hẳn, tránh tích lũy bàn rác vĩnh viễn trong danh sách.
+        if (t.name.endsWith('-hoàn-tác')) {
+          next.delete(tableId);
+          return next;
+        }
         next.set(tableId, {
           ...t,
           order: [],
@@ -270,15 +309,28 @@ export function useTableManager() {
             occupiedSince: bill.date,
           });
         } else {
-          const maxId = Math.max(0, ...Array.from(next.keys())) + 1;
-          next.set(maxId, {
-            id: maxId,
-            name: `${bill.table}-hoàn-tác`,
-            layout: target.layout,
-            status: 'occupied',
-            order: bill.items,
-            occupiedSince: bill.date,
-          });
+          // Tái dùng bàn hoàn-tác trống có sẵn thay vì tạo thêm bàn trùng tên
+          const ghost = Array.from(next.values()).find(
+            (t) => t.name === `${bill.table}-hoàn-tác` && t.order.length === 0
+          );
+          if (ghost) {
+            next.set(ghost.id, {
+              ...ghost,
+              order: bill.items,
+              status: 'occupied',
+              occupiedSince: bill.date,
+            });
+          } else {
+            const maxId = Math.max(0, ...Array.from(next.keys())) + 1;
+            next.set(maxId, {
+              id: maxId,
+              name: `${bill.table}-hoàn-tác`,
+              layout: target.layout,
+              status: 'occupied',
+              order: bill.items,
+              occupiedSince: bill.date,
+            });
+          }
         }
       } else {
         const maxId = Math.max(0, ...Array.from(next.keys())) + 1;

@@ -43,6 +43,11 @@ const HistoryActionBar: React.FC<HistoryActionBarProps> = ({
     border: 'none',
   };
 
+  // Nút mờ đi khi không bấm được thay vì trông như bấm được rồi đứng yên
+  const disabledStyle: React.CSSProperties = { opacity: 0.45, cursor: 'not-allowed' };
+  // Xuất ảnh/Hoàn tác chỉ tác động đúng 1 bill — chọn nhiều bill thì khóa hai nút này
+  const singleSelectOnly = selectedCount !== 1;
+
   return (
     <div
       style={{
@@ -52,22 +57,40 @@ const HistoryActionBar: React.FC<HistoryActionBarProps> = ({
         padding: '15px 0',
       }}
     >
-      <button style={btnBase} onClick={onToggleSelectAll} disabled={totalBills === 0}>
+      <button
+        style={{ ...btnBase, ...(totalBills === 0 ? disabledStyle : {}) }}
+        onClick={onToggleSelectAll}
+        disabled={totalBills === 0}
+      >
         {isAllSelected ? 'Bỏ chọn tất cả' : `Chọn tất cả (${totalBills})`}
       </button>
-      <button style={btnBase} onClick={onDeleteSelected} disabled={selectedCount === 0}>
+      <button
+        style={{ ...btnBase, ...(selectedCount === 0 ? disabledStyle : {}) }}
+        onClick={onDeleteSelected}
+        disabled={selectedCount === 0}
+      >
         Xóa mục đã chọn ({selectedCount})
       </button>
-      <button style={dangerBtn} onClick={onClearAll} disabled={totalBills === 0}>
+      <button
+        style={{ ...dangerBtn, ...(totalBills === 0 ? disabledStyle : {}) }}
+        onClick={onClearAll}
+        disabled={totalBills === 0}
+      >
         Xóa tất cả
       </button>
-      <button style={btnBase} onClick={onExportSelected} disabled={selectedCount === 0}>
+      <button
+        style={{ ...btnBase, ...(singleSelectOnly ? disabledStyle : {}) }}
+        onClick={onExportSelected}
+        disabled={singleSelectOnly}
+        title="Chỉ xuất được ảnh một hóa đơn — chọn đúng 1 hóa đơn"
+      >
         Xuất ảnh ({selectedCount})
       </button>
       <button
-        style={btnBase}
+        style={{ ...btnBase, ...(singleSelectOnly || !canRevert ? disabledStyle : {}) }}
         onClick={onRevertSelected}
-        disabled={selectedCount === 0 || !canRevert}
+        disabled={singleSelectOnly || !canRevert}
+        title="Chỉ hoàn tác được một hóa đơn — chọn đúng 1 hóa đơn"
       >
         Hoàn tác
       </button>

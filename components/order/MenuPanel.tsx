@@ -32,14 +32,18 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
   const filteredItems = useMemo(() => {
     if (!trimmedSearchQuery) {
       const category = menuCategories.find((cat) => cat.name === selectedCategory);
-      return category ? category.items : [];
+      // Đóng dấu nhóm vào snapshot món: bill cũ vẫn phân loại đúng kể cả
+      // khi món đã bị xóa khỏi menu hiện tại.
+      return category ? category.items.map((i) => ({ ...i, category: category.name })) : [];
     }
 
     // Tách token để gõ sai thứ tự từ vẫn khớp; ghép cả tên nhóm để
     // gõ tên nhóm (vd "sinh to", "ca phe") cũng tìm được món trong nhóm.
-    const rawQuery = trimmedSearchQuery.toLowerCase();
+    const rawQuery = trimmedSearchQuery.replace(/\s+/g, ' ').toLowerCase();
     const normalizedQuery = normalizeVietnamese(trimmedSearchQuery).replace(/\s+/g, ' ').trim();
     const tokens = normalizedQuery.split(' ').filter(Boolean);
+    // Query chỉ chứa ký tự bị bỏ dấu xóa hết (vd dấu thanh rời) → không có token
+    if (tokens.length === 0) return [];
 
     return menuCategories
       .flatMap((cat) => cat.items.map((item) => ({ item, categoryName: cat.name })))
@@ -49,7 +53,7 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
         const normalizedCategoryAndName = normalizeVietnamese(`${categoryName} ${item.name}`);
         return tokens.every((token) => normalizedCategoryAndName.includes(token));
       })
-      .map(({ item }) => {
+      .map(({ item, categoryName }) => {
         // Ưu tiên khớp đúng nguyên văn có dấu trước (vd "dừa" trước "dứa"
         // dù bỏ dấu cả hai cùng thành "dua"), rồi mới đến khớp đã bỏ dấu.
         const normalizedName = normalizeVietnamese(item.name);
@@ -60,10 +64,10 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
         else if (normalizedName.startsWith(normalizedQuery)) rank = 2;
         else if (normalizedName.includes(normalizedQuery)) rank = 3;
         else if (tokens.every((token) => normalizedName.includes(token))) rank = 4;
-        return { item, rank };
+        return { item, categoryName, rank };
       })
       .sort((a, b) => a.rank - b.rank)
-      .map(({ item }) => item);
+      .map(({ item, categoryName }) => ({ ...item, category: categoryName }));
   }, [menuCategories, selectedCategory, trimmedSearchQuery]);
 
   return (
@@ -153,6 +157,11 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
             <span style={{ fontSize: '24px', color: '#3498db' }}>+</span>
           </div>
         ))}
+        {isSearching && filteredItems.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)' }}>
+            Không tìm thấy món nào — thử gõ tên khác.
+          </div>
+        )}
       </div>
     </>
   );

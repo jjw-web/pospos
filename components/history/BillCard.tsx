@@ -9,6 +9,8 @@ interface BillCardProps {
   menuCategories: MenuCategory[];
   onToggleSelect: (id: number) => void;
   cardRef?: (el: HTMLDivElement | null) => void;
+  /** Đang chụp ảnh xuất hóa đơn: ẩn checkbox/viền chọn khỏi ảnh */
+  isCapturing?: boolean;
 }
 
 const BillCard: React.FC<BillCardProps> = ({
@@ -17,9 +19,20 @@ const BillCard: React.FC<BillCardProps> = ({
   menuCategories,
   onToggleSelect,
   cardRef,
+  isCapturing = false,
 }) => {
   const safeItems = bill.items ?? [];
-  const { mainCount, toppingCount, snackCount } = countOrderItems(safeItems, menuCategories);
+  const { mainCount, toppingCount, snackCount, shipCount, otherCount } = countOrderItems(
+    safeItems,
+    menuCategories
+  );
+  const countParts = [
+    ...(mainCount > 0 ? [`Đồ uống: ${mainCount}`] : []),
+    ...(snackCount > 0 ? [`Snack: ${snackCount}`] : []),
+    ...(shipCount > 0 ? [`Ship: ${shipCount}`] : []),
+    ...(otherCount > 0 ? [`Khác: ${otherCount}`] : []),
+    ...(toppingCount > 0 ? [`Topping: ${toppingCount}`] : []),
+  ];
   const groupedItems = groupItemsByCategory(safeItems, menuCategories);
 
   return (
@@ -30,7 +43,7 @@ const BillCard: React.FC<BillCardProps> = ({
         borderRadius: '12px',
         padding: '20px',
         marginBottom: '15px',
-        border: isSelected ? '2px solid #3498db' : '2px solid transparent',
+        border: isCapturing ? '2px solid transparent' : isSelected ? '2px solid #3498db' : '2px solid transparent',
         cursor: 'pointer',
       }}
       onClick={() => onToggleSelect(bill.id)}
@@ -44,26 +57,22 @@ const BillCard: React.FC<BillCardProps> = ({
         }}
       >
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={(e) => {
-              e.stopPropagation();
-              onToggleSelect(bill.id);
-            }}
-            onClick={(e) => e.stopPropagation()}
-          />
+          {!isCapturing && (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={(e) => {
+                e.stopPropagation();
+                onToggleSelect(bill.id);
+              }}
+              onClick={(e) => e.stopPropagation()}
+            />
+          )}
           <span style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>Bàn {bill.table}</span>
         </label>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{(bill.total ?? 0).toLocaleString('vi-VN')}đ</div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {mainCount > 0 ? `Đồ uống: ${mainCount}` : ''}
-            {snackCount > 0 ? `${mainCount > 0 ? ', ' : ''}Snack: ${snackCount}` : ''}
-            {toppingCount > 0
-              ? `${mainCount > 0 || snackCount > 0 ? ', ' : ''}Topping: ${toppingCount}`
-              : ''}
-          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{countParts.join(', ')}</div>
         </div>
       </div>
 
@@ -126,7 +135,7 @@ const BillCard: React.FC<BillCardProps> = ({
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                     {item.quantity} x {item.menuItem.price.toLocaleString()}đ
                   </div>
-                  {item.note && (
+                  {item.note?.trim() && (
                     <div
                       style={{
                         fontSize: '12px',

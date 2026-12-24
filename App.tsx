@@ -127,14 +127,24 @@ const App: React.FC = () => {
   const allLoaded = tableManager.isLoaded && historyManager.isLoaded && menuManager.isLoaded;
 
   useEffect(() => {
-    localStorage.setItem(DB_KEYS.CURRENT_SCREEN, currentScreen);
+    // Bọc try/catch: hết quota localStorage chỉ mất lưu màn hình, không
+    // được văng ErrorBoundary chỉ vì effect ghi tiện ích này lỗi.
+    try {
+      localStorage.setItem(DB_KEYS.CURRENT_SCREEN, currentScreen);
+    } catch (err) {
+      console.error('[App] Khong luu duoc currentScreen:', err);
+    }
   }, [currentScreen]);
 
   useEffect(() => {
-    if (selectedTableId !== null) {
-      localStorage.setItem(DB_KEYS.SELECTED_TABLE_ID, String(selectedTableId));
-    } else {
-      localStorage.removeItem(DB_KEYS.SELECTED_TABLE_ID);
+    try {
+      if (selectedTableId !== null) {
+        localStorage.setItem(DB_KEYS.SELECTED_TABLE_ID, String(selectedTableId));
+      } else {
+        localStorage.removeItem(DB_KEYS.SELECTED_TABLE_ID);
+      }
+    } catch (err) {
+      console.error('[App] Khong luu duoc selectedTableId:', err);
     }
   }, [selectedTableId]);
 
@@ -263,6 +273,8 @@ const App: React.FC = () => {
         }
         return (
           <OrderView
+            // Remount khi đổi bàn: reset tìm kiếm/category/toast/scroll của bàn cũ
+            key={selectedTable.id}
             table={selectedTable}
             menuCategories={menuManager.menuCategories}
             allTables={allTables}
@@ -301,8 +313,10 @@ const App: React.FC = () => {
             onBack={() => setCurrentScreen('viewSelection')}
             menuCategories={menuManager.menuCategories}
             onUpdateMenuCategories={menuManager.updateMenuCategories}
+            deletedMenuItemIds={menuManager.deletedMenuItemIds}
             onDeleteMenuItems={menuManager.markMenuItemsDeleted}
-            onRestoreMenuItem={menuManager.restoreMenuItem}
+            onDeleteCategory={menuManager.markMenuCategoryDeleted}
+            onRestoreCategory={menuManager.restoreMenuCategory}
           />
         );
 

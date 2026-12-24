@@ -12,12 +12,16 @@ const NoteModal: React.FC<NoteModalProps> = ({ item, onClose, onSave }) => {
   const [note, setNote] = useState(item.note || '');
 
   const handleSave = () => {
-    onSave(note);
+    onSave(note.trim());
     onClose();
   };
 
   const addPredefinedNote = (predefinedNote: string) => {
-    setNote((prev) => (prev ? `${prev}, ${predefinedNote}` : predefinedNote));
+    setNote((prev) => {
+      const parts = prev.split(',').map((s) => s.trim()).filter(Boolean);
+      if (parts.includes(predefinedNote)) return prev;
+      return prev.trim() ? `${prev.trim()}, ${predefinedNote}` : predefinedNote;
+    });
   };
 
   const modalOverlayStyle: React.CSSProperties = {

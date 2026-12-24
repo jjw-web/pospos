@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import type { Bill } from '../src/types';
-import { computeDailySummary, todayDateKey } from '../src/lib/daily-summary';
+import { computeDailySummary, getTopSellingItems, todayDateKey } from '../src/lib/daily-summary';
 
 interface DailySummaryViewProps {
   history: Bill[];
@@ -8,15 +8,19 @@ interface DailySummaryViewProps {
 }
 
 const DailySummaryView: React.FC<DailySummaryViewProps> = ({ history, onBack }) => {
-  const dateKey = todayDateKey();
+  // Cập nhật ngày mỗi 30 giây: giữ màn hình qua nửa đêm không bị đứng ở ngày cũ
+  const [dateKey, setDateKey] = useState(() => todayDateKey());
+  useEffect(() => {
+    const id = window.setInterval(() => setDateKey(todayDateKey()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const summary = useMemo(() => computeDailySummary(history, dateKey), [history, dateKey]);
 
-  const topList = useMemo(() => {
-    return Array.from(summary.itemSales.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12);
-  }, [summary.itemSales]);
+  const topList = useMemo(
+    () => getTopSellingItems(history, dateKey, 12),
+    [history, dateKey]
+  );
 
   const avgBill = summary.bills.length
     ? Math.round(summary.totalRevenue / summary.bills.length)
@@ -196,8 +200,8 @@ const DailySummaryView: React.FC<DailySummaryViewProps> = ({ history, onBack }) 
                 gap: '8px',
               }}
             >
-              {topList.map(([name, qty]) => (
-                <li key={name} style={{ fontSize: '14px' }}>
+              {topList.map(({ key, name, qty }) => (
+                <li key={key} style={{ fontSize: '14px' }}>
                   <strong>{name}</strong>
                   <span style={{ color: 'var(--text-muted)' }}> — {qty} ly/phần</span>
                 </li>

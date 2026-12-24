@@ -53,8 +53,20 @@ export interface DailySummaryResult {
   otherTotal: number;
   /** tổng số lượng sản phẩm, bao gồm cả topping */
   totalItemsSold: number;
-  /** món → tổng số lượng */
-  itemSales: Map<string, number>;
+  /**
+   * Doanh số theo món: key = `${loại}:${id}:${giá}` để món chính và topping
+   * trùng tên (vd "Chanh leo"), hoặc hai món trùng tên khác giá, không bị
+   * gộp nhầm. Value gồm tên hiển thị và tổng số lượng.
+   */
+  itemSales: Map<string, { name: string; qty: number }>;
+}
+
+/** Một mục trong bảng món bán chạy nhất. */
+export interface TopSellingItem {
+  /** Key ổn định để render list (loại:id:giá) */
+  key: string;
+  name: string;
+  qty: number;
 }
 
 /**
@@ -70,7 +82,12 @@ export function computeDailySummary(history: Bill[], dateKey: string): DailySumm
   let transferTotal = 0;
   let otherTotal = 0;
   let totalItemsSold = 0;
-  const itemSales = new Map<string, number>();
+  const itemSales = new Map<string, { name: string; qty: number }>();
+  const addSale = (key: string, name: string, qty: number) => {
+    const existing = itemSales.get(key);
+    if (existing) existing.qty += qty;
+    else itemSales.set(key, { name, qty });
+  };
 
   for (const bill of bills) {
     totalRevenue += bill.total;
@@ -80,14 +97,12 @@ export function computeDailySummary(history: Bill[], dateKey: string): DailySumm
     else otherTotal += bill.total;
 
     for (const line of bill.items) {
-      const mainName = line.menuItem.name;
-      itemSales.set(mainName, (itemSales.get(mainName) ?? 0) + line.quantity);
+      addSale(`main:${line.menuItem.id}:${line.menuItem.price}`, line.menuItem.name, line.quantity);
       totalItemsSold += line.quantity;
 
       if (line.toppings) {
         for (const topping of line.toppings) {
-          const toppingName = topping.name;
-          itemSales.set(toppingName, (itemSales.get(toppingName) ?? 0) + topping.quantity);
+          addSale(`topping:${topping.id}:${topping.price}`, topping.name, topping.quantity);
           totalItemsSold += topping.quantity;
         }
       }
@@ -117,10 +132,10 @@ export function getTopSellingItems(
   history: Bill[],
   dateKey: string,
   limit = 10
-): { name: string; qty: number }[] {
+): TopSellingItem[] {
   const { itemSales } = computeDailySummary(history, dateKey);
   return Array.from(itemSales.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([name, qty]) => ({ name, qty }));
+    .map(([key, { name, qty }]) => ({ key, name, qty }))
+    .sort((a, b) => b.qty - a.qty)
+    .slice(0, limit);
 }

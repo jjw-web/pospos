@@ -78,15 +78,17 @@ const OrderView: React.FC<OrderViewProps> = ({
 
   const order = useMemo(() => table.order ?? [], [table.order]);
 
-  const { mainCount, toppingCount, snackCount } = useMemo(
+  const { mainCount, toppingCount, snackCount, shipCount, otherCount } = useMemo(
     () => countOrderItems(table.order ?? [], menuCategories),
     [table.order, menuCategories]
   );
 
   const orderSummaryTitle =
-    mainCount === 0 && toppingCount === 0 && snackCount === 0
+    mainCount === 0 && toppingCount === 0 && snackCount === 0 && shipCount === 0 && otherCount === 0
       ? 'Đơn hàng hiện tại (0 món)'
-      : `Đơn hàng hiện tại — Đồ uống: ${mainCount}, Topping: ${toppingCount}, Snack: ${snackCount}`;
+      : `Đơn hàng hiện tại — Đồ uống: ${mainCount}, Topping: ${toppingCount}, Snack: ${snackCount}` +
+        (shipCount > 0 ? `, Ship: ${shipCount}` : '') +
+        (otherCount > 0 ? `, Khác: ${otherCount}` : '');
 
   const availableToppings = useMemo(
     () =>
@@ -118,6 +120,8 @@ const OrderView: React.FC<OrderViewProps> = ({
     },
     [onAddItem, table.id]
   );
+
+  const handleToastDone = useCallback(() => setToastMessage(null), []);
 
   
 
@@ -173,6 +177,7 @@ const OrderView: React.FC<OrderViewProps> = ({
             background: 'var(--bg-surface)',
             color: 'var(--text-main)',
             cursor: 'pointer',
+            opacity: table.order.length === 0 || moveCandidates.length === 0 ? 0.45 : 1,
           }}
           onClick={() => setTransferMode('move')}
           disabled={table.order.length === 0 || moveCandidates.length === 0}
@@ -191,6 +196,7 @@ const OrderView: React.FC<OrderViewProps> = ({
             background: 'var(--bg-surface)',
             color: 'var(--text-main)',
             cursor: 'pointer',
+            opacity: mergeCandidates.length === 0 ? 0.45 : 1,
           }}
           onClick={() => setTransferMode('merge')}
           disabled={mergeCandidates.length === 0}
@@ -271,6 +277,7 @@ const OrderView: React.FC<OrderViewProps> = ({
             fontSize: '16px',
             fontWeight: 600,
             cursor: 'pointer',
+            opacity: table.order.length === 0 ? 0.45 : 1,
           }}
           onClick={() => setShowPaymentModal(true)}
           disabled={table.order.length === 0}
@@ -326,7 +333,7 @@ const OrderView: React.FC<OrderViewProps> = ({
           onClose={() => setShowPaymentModal(false)}
           receipt={
             table.order.length > 0
-              ? { tableLabel: table.name, items: table.order }
+              ? { tableLabel: table.name, items: table.order, menuCategories }
               : undefined
           }
         />
@@ -348,7 +355,7 @@ const OrderView: React.FC<OrderViewProps> = ({
         />
       )}
 
-      {toastMessage && <Toast message={toastMessage} onDone={() => setToastMessage(null)} />}
+      {toastMessage && <Toast message={toastMessage} onDone={handleToastDone} />}
     </div>
   );
 };
