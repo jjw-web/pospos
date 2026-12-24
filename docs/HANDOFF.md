@@ -1351,3 +1351,25 @@ Quản lý gửi `/Users/jjw1_o/Downloads/BongMenu1.jpg` (menu giấy 116 món),
 ### Commit cuối cùng của ca này
 Hash: (xem git log)
 Message: menu: sync 39 prices to BongMenu1.jpg printed menu
+
+---
+
+## [2026-12-25] — opencode — Fix bug thanh tìm kiếm món (MenuPanel)
+### Yêu cầu
+Quản lý báo bản web app có bug trong thanh tìm kiếm món, yêu check và fix.
+### Tái hiện (SSR render MenuPanel thật + MENU_CATEGORIES, trước khi sửa)
+- `"nau "` / `" nau"` (thừa khoảng trắng) → 0 món; `" "` → 117 món + ẩn lưới category (phải như chưa tìm: hiện category đang chọn)
+- `"sinh to"` / `"nuoc ep"` / `"ca phe"` (gõ tên nhóm) → 0 món — checklist 4.4 kỳ vọng tìm được sinh tố nhưng logic cũ chỉ tìm trong tên món
+- `"deo bo sua chua"` (sai thứ tự từ), `"tra  dao"` (2 khoảng trắng) → 0 món
+- `"dừa"` có dấu → "Dứa" đứng đầu (bỏ dấu cả hai cùng thành "dua", hoà hạng nên theo thứ tự menu)
+### Fix
+- `components/order/MenuPanel.tsx` — trim query (khoảng trắng-only = chưa tìm, hiện lại lưới + category đang chọn); tách token, mọi token phải khớp (không phân biệt thứ tự, gộp khoảng trắng thừa); tìm thêm trên `tên nhóm + tên món` nên gõ tên nhóm cũng ra món; xếp hạng: khớp nguyên văn có dấu → khớp bỏ dấu chính xác → bắt đầu bằng → chứa cụm → khớp mọi token trong tên món → khớp qua nhóm. Bỏ import `includesNormalized` không còn dùng trong file này.
+### Verify (SSR render lại sau sửa)
+- `"nau "`/`" nau"` → Nâu; `" "` → 12 món CÀ PHÊ + lưới hiện; `"sinh to"` → 16 món; `"nuoc ep"` → 35 món; `"ca phe"` → 12 món; sai thứ tự từ → ra đúng 5 món sữa chua dẻo bơ…; `"dừa"`→Dừa đầu, `"dứa"`→Dứa đầu; `"xyz123"` → 0 món không crash; hồi quy `"nau"`, `"kem bo"` ổn
+- `./node_modules/.bin/tsc --noEmit` 0 errors; eslint 0 errors; `vite build` thành công
+### Quyết định
+- Chỉ sửa logic lọc trong MenuPanel, không đổi giao diện/không thêm text trạng thái rỗng (tuân thủ AGENTS §9)
+- Chưa push main trong ca này (giống ca giá menu trước — commit cục bộ chờ quản lý ra lệnh push; lưu ý push sẽ kèm luôn commit 0eb7962 sửa giá menu chưa push)
+### Commit cuối cùng của ca này
+Hash: (xem git log)
+Message: fix(search): trim/token/category-aware menu search, diacritic-exact ranking

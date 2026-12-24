@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import type { MenuCategory, MenuItem } from '../../src/types';
-import { includesNormalized, normalizeVietnamese } from '../../src/lib/string-utils';
+import { normalizeVietnamese } from '../../src/lib/string-utils';
 import SearchBar from '../SearchBar';
 
 interface MenuPanelProps {
@@ -24,26 +24,47 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
     onSearchChange('');
   }, [onSearchChange]);
 
+  // Trim để khoảng trắng thừa (đầu/cuối/giữa từ, hoặc toàn khoảng trắng)
+  // không làm mất kết quả hay ẩn lưới category oan.
+  const trimmedSearchQuery = searchQuery.trim();
+  const isSearching = trimmedSearchQuery.length > 0;
+
   const filteredItems = useMemo(() => {
-    if (searchQuery) {
-      const q = normalizeVietnamese(searchQuery);
-      return menuCategories
-        .flatMap((cat) => cat.items)
-        .filter((item) => includesNormalized(item.name, searchQuery))
-        .sort((a, b) => {
-          const na = normalizeVietnamese(a.name);
-          const nb = normalizeVietnamese(b.name);
-          const rank = (name: string) => {
-            if (name === q) return 0;
-            if (name.startsWith(q)) return 1;
-            return 2;
-          };
-          return rank(na) - rank(nb);
-        });
+    if (!trimmedSearchQuery) {
+      const category = menuCategories.find((cat) => cat.name === selectedCategory);
+      return category ? category.items : [];
     }
-    const category = menuCategories.find((cat) => cat.name === selectedCategory);
-    return category ? category.items : [];
-  }, [menuCategories, selectedCategory, searchQuery]);
+
+    // Tách token để gõ sai thứ tự từ vẫn khớp; ghép cả tên nhóm để
+    // gõ tên nhóm (vd "sinh to", "ca phe") cũng tìm được món trong nhóm.
+    const rawQuery = trimmedSearchQuery.toLowerCase();
+    const normalizedQuery = normalizeVietnamese(trimmedSearchQuery).replace(/\s+/g, ' ').trim();
+    const tokens = normalizedQuery.split(' ').filter(Boolean);
+
+    return menuCategories
+      .flatMap((cat) => cat.items.map((item) => ({ item, categoryName: cat.name })))
+      .filter(({ item, categoryName }) => {
+        const normalizedName = normalizeVietnamese(item.name);
+        if (tokens.every((token) => normalizedName.includes(token))) return true;
+        const normalizedCategoryAndName = normalizeVietnamese(`${categoryName} ${item.name}`);
+        return tokens.every((token) => normalizedCategoryAndName.includes(token));
+      })
+      .map(({ item }) => {
+        // Ưu tiên khớp đúng nguyên văn có dấu trước (vd "dừa" trước "dứa"
+        // dù bỏ dấu cả hai cùng thành "dua"), rồi mới đến khớp đã bỏ dấu.
+        const normalizedName = normalizeVietnamese(item.name);
+        const rawName = item.name.trim().toLowerCase();
+        let rank = 5;
+        if (rawName === rawQuery) rank = 0;
+        else if (normalizedName === normalizedQuery) rank = 1;
+        else if (normalizedName.startsWith(normalizedQuery)) rank = 2;
+        else if (normalizedName.includes(normalizedQuery)) rank = 3;
+        else if (tokens.every((token) => normalizedName.includes(token))) rank = 4;
+        return { item, rank };
+      })
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ item }) => item);
+  }, [menuCategories, selectedCategory, trimmedSearchQuery]);
 
   return (
     <>
@@ -56,7 +77,7 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
         />
       </div>
 
-      {!searchQuery && (
+      {!isSearching && (
         <div
           style={{
             display: 'grid',
@@ -75,14 +96,14 @@ const MenuPanel: React.FC<MenuPanelProps> = ({
                 textAlign: 'center',
                 cursor: 'pointer',
                 border: `1px solid ${
-                  selectedCategory === category.name && !searchQuery ? '#3498db' : 'var(--border)'
+                  selectedCategory === category.name && !isSearching ? '#3498db' : 'var(--border)'
                 }`,
                 boxShadow:
-                  selectedCategory === category.name && !searchQuery
+                  selectedCategory === category.name && !isSearching
                     ? '0 4px 8px rgba(52,152,219,0.2)'
                     : '0 2px 5px rgba(0,0,0,0.2)',
                 transform:
-                  selectedCategory === category.name && !searchQuery ? 'translateY(-3px)' : 'none',
+                  selectedCategory === category.name && !isSearching ? 'translateY(-3px)' : 'none',
                 transition: 'all 0.2s',
               }}
               onClick={() => {
