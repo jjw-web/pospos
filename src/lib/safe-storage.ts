@@ -105,6 +105,14 @@ export function isStringArray(value: unknown): value is string[] {
 }
 
 /**
+ * Type guard cho id món mặc định bị người dùng xóa (mảng number).
+ * Danh sách này ngăn merge-menu-defaults hồi sinh món gốc đã xóa.
+ */
+export function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'number' && Number.isFinite(v));
+}
+
+/**
  * Type guard cho lịch sử STK tab Cash.
  */
 export function isTransferHistoryArray(value: unknown): value is TransferHistoryItem[] {

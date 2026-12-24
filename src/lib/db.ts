@@ -172,6 +172,7 @@ export const DB_KEYS = {
   SELECTED_TABLE_ID: 'selectedTableId',
   HISTORY: 'history',
   MENU_CATEGORIES: 'menuCategories',
+  DELETED_MENU_ITEMS: 'deleted_menu_items',
   CUSTOM_QR: 'custom_qr_accounts',
   HIDDEN_DEFAULT_QR: 'hidden_default_qrs',
   TRANSFER_HISTORY: 'qr_transfer_history',

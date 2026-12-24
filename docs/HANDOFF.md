@@ -1373,3 +1373,28 @@ Quản lý báo bản web app có bug trong thanh tìm kiếm món, yêu check v
 ### Commit cuối cùng của ca này
 Hash: (xem git log)
 Message: fix(search): trim/token/category-aware menu search, diacritic-exact ranking
+
+---
+
+## [2026-12-25] — opencode — Fix xóa món gốc bị hồi sinh (tombstone) + hoãn build IPA
+### Yêu cầu
+Quản lý hỏi bản IPA có dính bug tìm kiếm không; nô tài kết luận CÓ (IPA đóng gói cùng dist, bản hiện tại đóng 2026-10-04 trước fix c24fc57, Americano trong IPA vẫn 35k). Quản lý chỉ đạo: **hoãn build IPA**, ưu tiên fix lỗi xóa món — xóa 1 món thuộc menu gốc trong Quản Lý Menu thì bị xuất hiện lại.
+### Nguyên nhân
+`mergeMenuWithDefaults` nạp đủ mọi món mặc định theo id mỗi lần tải menu (cơ chế để giá/món mới trong code tự lan xuống máy cũ). Món tự thêm xóa được (không nằm trong defaults), món gốc xóa xong lần tải sau bị merge hồi sinh. Đã tái hiện bằng script gọi merge thật: saved đã bỏ id=9 (Americano) → merge vẫn trả lại id=9.
+### Fix (áp dụng mẫu hiddenDefaults sẵn có của QR)
+- `src/lib/db.ts` — thêm key mới `deleted_menu_items` (không đổi key cũ)
+- `src/lib/safe-storage.ts` — thêm validator `isNumberArray`
+- `src/lib/merge-menu-defaults.ts` — thêm tham số tuỳ chọn `deletedItemIds`: lọc khỏi món mặc định, khỏi món lưu thừa và khỏi nhóm riêng
+- `src/hooks/useMenuManager.ts` — load tombstones trước khi merge (thiết bị cũ chưa có key → []), persist qua effect riêng như QR, thêm `markMenuItemsDeleted` + `restoreMenuItem` (bỏ tombstone khi thêm món mới tái dùng id đã xóa, tránh món mới bị lọc oan)
+- `components/MenuView.tsx` — `handleDeleteItem` gọi `onDeleteMenuItems([itemId])`, `handleAddItem` gọi `onRestoreMenuItem(item.id)`
+- `App.tsx` — truyền 2 callback xuống MenuView
+### Verify
+- Script merge thật 8/8 PASS: món gốc đã xóa không hồi sinh; không tombstone vẫn lan giá mặc định như cũ; saved thiếu nhóm vẫn lọc đúng; saved rỗng (fallback) còn 140 món khi xóa 9+151; id đã xóa còn sót trong bản lưu vẫn bị lọc
+- tsc 0 errors, eslint 0 errors, vite build thành công
+### Quyết định / phạm vi
+- **Chưa xử lý trong ca này** (cùng cơ chế merge, cần quản lý duyệt riêng): xóa cả NHÓM gốc cũng bị hồi sinh cả nhóm; sửa giá món gốc trong Quản Lý Menu cũng bị merge ghi đè về giá mặc định ở lần tải sau. Ca này chỉ fix xóa từng món theo đúng yêu cầu.
+- **Không build IPA, không cap sync** theo lệnh quản lý — `ios/App/App/public` còn nguyên bản 2026-10-04. Không push main (commit cục bộ như 2 ca trước).
+- Máy cũ đã lỡ tay xóa món gốc từ trước: món đó hiện vẫn trong bản lưu (vì bị hồi sinh) nên chỉ cần xóa lại 1 lần sau khi cập nhật bản fix là hết.
+### Commit cuối cùng của ca này
+Hash: (xem git log)
+Message: fix(menu): persist deleted-item tombstones so default items stay deleted

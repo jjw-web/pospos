@@ -301,6 +301,8 @@ const App: React.FC = () => {
             onBack={() => setCurrentScreen('viewSelection')}
             menuCategories={menuManager.menuCategories}
             onUpdateMenuCategories={menuManager.updateMenuCategories}
+            onDeleteMenuItems={menuManager.markMenuItemsDeleted}
+            onRestoreMenuItem={menuManager.restoreMenuItem}
           />
         );
 

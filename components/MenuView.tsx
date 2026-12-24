@@ -6,6 +6,10 @@ interface MenuViewProps {
   onBack: () => void;
   menuCategories: MenuCategory[];
   onUpdateMenuCategories: (categories: MenuCategory[]) => void;
+  // Ghi nhận món đã xóa để merge không hồi sinh món gốc ở lần tải sau
+  onDeleteMenuItems?: (itemIds: number[]) => void;
+  // Bỏ ghi nhận đã xóa khi thêm món mới tái dùng id của món đã xóa
+  onRestoreMenuItem?: (itemId: number) => void;
 }
 
 const LOG_STORAGE_KEY = 'pending_menu_changes';
@@ -157,7 +161,13 @@ function isIOSDevice(): boolean {
   }
 }
 
-const MenuView: React.FC<MenuViewProps> = ({ onBack, menuCategories, onUpdateMenuCategories }) => {
+const MenuView: React.FC<MenuViewProps> = ({
+  onBack,
+  menuCategories,
+  onUpdateMenuCategories,
+  onDeleteMenuItems,
+  onRestoreMenuItem,
+}) => {
   const [localMenuCategories, setLocalMenuCategories] = useState<MenuCategory[]>(menuCategories);
   const [selectedCategory, setSelectedCategory] = useState<string>(
     localMenuCategories[0]?.name || ''
@@ -383,6 +393,8 @@ const MenuView: React.FC<MenuViewProps> = ({ onBack, menuCategories, onUpdateMen
 
       // Gọi callback để cập nhật menu ở cấp ứng dụng
       onUpdateMenuCategories(updatedCategories);
+      // Id mới có thể trùng id món đã xóa trước đó (maxId + 1) → bỏ tombstone
+      onRestoreMenuItem?.(item.id);
     }
   };
 
@@ -397,6 +409,9 @@ const MenuView: React.FC<MenuViewProps> = ({ onBack, menuCategories, onUpdateMen
 
     // Gọi callback để cập nhật menu ở cấp ứng dụng
     onUpdateMenuCategories(updatedCategories);
+    // Ghi nhận đã xóa: không có dòng này, merge với menu mặc định sẽ
+    // hồi sinh món gốc ở lần mở app sau
+    onDeleteMenuItems?.([itemId]);
   };
 
   const handleStartEditPrice = (categoryName: string, itemId: number, currentPrice: number) => {
