@@ -4,10 +4,10 @@
 
 ## Hướng dẫn sử dụng
 
-- Chạy checklist này sau khi hoàn thành MỖI Phase
-- Chạy trên trình duyệt Chrome hoặc Safari mobile (cả 2 nếu có thể)
+- Chạy checklist này sau mỗi đợt sửa lớn (trước khi push main / build IPA)
+- Chạy trên trình duyệt Chrome hoặc Safari mobile (cả 2 nếu có thể); riêng mục 13.6 chạy trên app IPA thật
 - Ghi kết quả vào HANDOFF.md — mục "Kết quả TESTING_CHECKLIST.md"
-- Nếu bất kỳ item nào FAIL → dừng lại, ghi vào HANDOFF.md, không tiếp tục
+- Nếu bất kỳ item nào FAIL → dừng lại, ghi vào HANDOFF.md, không push/build tiếp
 
 ## Cách chạy
 ```bash
@@ -33,10 +33,10 @@ npm run dev
 | 1.3 | Bấm "Quay lại" ở ViewSelectionView | Về lại StartView | [ ] | |
 | 1.4 | Bấm vào ảnh gif lần 2 | Vào ViewSelectionView | [ ] | |
 | 1.5 | Reload trang (F5) khi đang ở ViewSelectionView | Vẫn ở ViewSelectionView, không về StartView | [ ] | |
-| 1.6 | Bấm nút "🌙 Tối" | Toàn bộ UI chuyển sang dark mode | [ ] | |
-| 1.7 | Reload trang sau khi bật dark mode | Vẫn giữ dark mode | [ ] | |
-| 1.8 | Bấm nút "☀️ Sáng" | Toàn bộ UI chuyển sang light mode | [ ] | |
-| 1.9 | Reload trang sau khi bật light mode | Vẫn giữ light mode | [ ] | |
+| 1.6 | Quan sát giao diện ở các màn | Chỉ có dark mode cố định, không có nút đổi sáng/tối | [ ] | |
+| 1.7 | Reload trang | Vẫn giữ dark mode | [ ] | |
+| 1.8 | Kiểm tra màn OrderView và Lịch sử | Vẫn dark mode | [ ] | |
+| 1.9 | Reload trang lần 2 | Vẫn dark mode (theme không lưu chọn light) | [ ] | |
 
 ---
 
@@ -44,7 +44,7 @@ npm run dev
 
 | # | Thao tác | Kết quả mong đợi | Kết quả | Ghi chú |
 |---|---|---|---|---|
-| 2.1 | Bấm "Trong Nhà" | Hiển thị 8 bàn (T1–T8) | [ ] | |
+| 2.1 | Bấm "Trong Nhà" | Hiển thị 12 bàn (T1–T12) | [ ] | |
 | 2.2 | Quan sát màu bàn trống | Màu xanh (teal) | [ ] | |
 | 2.3 | Bấm "Quay lại" ở InsideView | Về ViewSelectionView | [ ] | |
 | 2.4 | Bấm "Ngoài Trời" | Hiển thị 12 bàn (N1–N12) | [ ] | |
@@ -169,8 +169,8 @@ npm run dev
 | 10.8 | Thêm order mới cho T3, thanh toán bằng "🏦 BIDV" | Tương tự 10.6, paymentMethod = BIDV | [ ] | |
 | 10.9 | Thêm order mới cho T4, thanh toán bằng "💳 JJW" | Tương tự 10.6, paymentMethod = JJW | [ ] | |
 | 10.10 | Thêm order mới cho T5, mở modal, bấm "📷 QR Thanh toán" | Hiển thị danh sách QR accounts | [ ] | |
-| 10.11 | Bấm nút 🖥️ bên cạnh một QR account | Hiển thị QR fullscreen với tổng tiền | [ ] | |
-| 10.12 | Bấm "← Chọn tài khoản khác" | Về danh sách QR | [ ] | |
+| 10.11 | Bấm "QR +tiền" bên cạnh một QR có STK trong danh sách | Hiển thị màn xác nhận (bank/STK/chủ TK/tổng tiền) trước khi tạo QR | [ ] | |
+| 10.12 | Bấm "Đúng rồi, tạo QR" trong màn xác nhận, quét thử bằng app ngân hàng | QR fullscreen hiện đúng tổng tiền; bấm ra ngoài về danh sách QR | [ ] | |
 | 10.13 | Bấm nút ✅ bên cạnh một QR account | Bàn trống, hóa đơn lưu vào lịch sử đúng method | [ ] | |
 
 ---
@@ -187,7 +187,7 @@ npm run dev
 | 11.6 | Bấm "Bỏ chọn tất cả" | Tất cả hóa đơn bị bỏ chọn | [ ] | |
 | 11.7 | Chọn 1 hóa đơn, bấm "Xóa mục đã chọn" | Confirm dialog hiện ra | [ ] | |
 | 11.8 | Bấm OK trong confirm | Chỉ xóa hóa đơn đã chọn, các hóa đơn khác còn nguyên | [ ] | |
-| 11.9 | Bấm "Xuất ảnh" khi chọn 1 hóa đơn | File PNG được tải về đúng tên | [ ] | |
+| 11.9 | Bấm "Xuất ảnh" khi chọn 1 hóa đơn | Ảnh hóa đơn hiện lên xem được, không dính checkbox/viền chọn; khi chọn từ 2 hóa đơn nút Xuất ảnh bị khóa | [ ] | |
 | 11.10 | Chọn 1 hóa đơn, bấm "Hoàn tác" | Confirm dialog hiện ra | [ ] | |
 | 11.11 | Confirm hoàn tác | Hóa đơn biến khỏi lịch sử, order quay lại bàn tương ứng | [ ] | |
 | 11.12 | Kiểm tra bàn sau khi hoàn tác | Bàn chuyển sang trạng thái có khách với order cũ | [ ] | |
@@ -201,17 +201,20 @@ npm run dev
 | # | Thao tác | Kết quả mong đợi | Kết quả | Ghi chú |
 |---|---|---|---|---|
 | 12.1 | Vào "Quản Lý Menu" | Hiển thị danh sách categories và món | [ ] | |
-| 12.2 | Chọn category "CÀ PHÊ" | Bảng hiển thị các món cà phê | [ ] | |
+| 12.2 | Chọn category "CÀ PHÊ" | Danh sách thẻ món hiển thị các món cà phê kèm giá | [ ] | |
 | 12.3 | Bấm "Sửa giá" bên cạnh món "Nâu" | Ô input giá xuất hiện với giá hiện tại | [ ] | |
-| 12.4 | Sửa giá thành 40000, bấm "Lưu" | Giá cập nhật thành 40.000đ | [ ] | |
-| 12.5 | Reload trang | Giá 40.000đ vẫn giữ nguyên | [ ] | |
+| 12.4 | Sửa giá thành 40000, bấm "Lưu" | Giá cập nhật thành 40.000đ trong phiên + hiện toast nhắc xuất Log đồng bộ | [ ] | |
+| 12.5 | Reload trang | Giá món gốc trở về giá trong code (35000) — giá sửa trên máy chỉ bền sau khi xuất Log và đồng bộ vào code gốc | [ ] | |
 | 12.6 | Sửa giá lại thành 35000 | Trả về giá gốc | [ ] | |
-| 12.7 | Nhập tên "Test Món" và giá 50000, bấm "Thêm vào CÀ PHÊ" | Món mới xuất hiện cuối danh sách | [ ] | |
+| 12.7 | Nhập tên "Test Món" và giá 50000, bấm "Thêm món" | Món mới xuất hiện cuối danh sách nhóm đang chọn | [ ] | |
 | 12.8 | Vào OrderView bất kỳ | Món "Test Món" xuất hiện trong category CÀ PHÊ | [ ] | |
-| 12.9 | Quay lại MenuView, xóa món "Test Món" | Món biến khỏi danh sách | [ ] | |
-| 12.10 | Bấm "+ Thêm nhóm mới", nhập "TEST GROUP" | Nhóm mới xuất hiện trong tab | [ ] | |
-| 12.11 | Bấm "Xóa" bên cạnh "TEST GROUP" | Nhóm bị xóa | [ ] | |
-| 12.12 | Reload trang | Tất cả thay đổi menu được giữ nguyên | [ ] | |
+| 12.9 | Quay lại MenuView, xóa món "Test Món" | Hiện hộp xác nhận; xác nhận xong món biến khỏi danh sách | [ ] | |
+| 12.10 | Bấm "+ Thêm nhóm mới", nhập "TEST GROUP", bấm "Thêm nhóm" | Nhóm mới xuất hiện trong dải nhóm | [ ] | |
+| 12.11 | Chọn "TEST GROUP", bấm "Xóa nhóm" | Hiện hộp xác nhận; xác nhận xong nhóm bị xóa | [ ] | |
+| 12.12 | Reload trang | Tất cả thay đổi menu (thêm/xóa món tự tạo, nhóm tự tạo) được giữ nguyên | [ ] | |
+| 12.13 | Xóa một món gốc (vd "Americano") và xác nhận | Reload trang: món gốc vẫn mất (không hồi sinh) | [ ] | |
+| 12.14 | Xóa một nhóm gốc nhỏ (vd "SNACK") và xác nhận | Reload trang: nhóm gốc vẫn mất | [ ] | |
+| 12.15 | Gõ "sinh tố" vào ô tìm kiếm đầu trang Quản Lý Menu | Danh sách lọc đúng các món sinh tố kèm nhãn nhóm; bấm × xóa tìm → về danh sách nhóm đang chọn | [ ] | |
 
 ---
 
@@ -222,8 +225,9 @@ npm run dev
 | 13.1 | Thêm order cho bàn T1, reload trang | Order T1 vẫn còn nguyên | [ ] | |
 | 13.2 | Đang ở OrderView T1, reload trang | Vẫn ở OrderView T1, không về màn hình khác | [ ] | |
 | 13.3 | Thanh toán tạo 2-3 hóa đơn, reload trang | Lịch sử vẫn đầy đủ | [ ] | |
-| 13.4 | Đang ở dark mode, reload trang | Vẫn giữ dark mode | [ ] | |
-| 13.5 | Đóng tab hoàn toàn, mở lại | Tất cả data vẫn còn (order, lịch sử, theme) | [ ] | |
+| 13.4 | Reload trang ở bất kỳ màn nào | Vẫn dark mode cố định | [ ] | |
+| 13.5 | Đóng tab hoàn toàn, mở lại | Tất cả data vẫn còn (order, lịch sử, menu) | [ ] | |
+| 13.6 | Trên app IPA: bật chế độ máy bay rồi mở app | App mở bình thường từ dữ liệu đóng gói, order/lịch sử còn nguyên | [ ] | |
 
 ---
 
@@ -241,7 +245,7 @@ npm run dev
 ---
 
 ## Tổng kết
-Tổng số items: 89
+Tổng số items: 122
 NHÓM 1  — Navigation:        9 items
 NHÓM 2  — Màn hình bàn:      9 items
 NHÓM 3  — Thêm món:         10 items
@@ -253,11 +257,11 @@ NHÓM 8  — Chuyển bàn:        6 items
 NHÓM 9  — Gộp bàn:           6 items
 NHÓM 10 — Thanh toán:       13 items
 NHÓM 11 — Lịch sử:          14 items
-NHÓM 12 — Quản lý menu:     12 items
-NHÓM 13 — Persistence:       5 items
+NHÓM 12 — Quản lý menu:     15 items
+NHÓM 13 — Persistence:       6 items
 NHÓM 14 — Edge cases:        6 items
-Kết quả ca này: ___/89 passed
+Kết quả ca này: ___/122 passed
 
 ---
 
-*Nếu kết quả dưới 89/89 → ghi rõ items fail vào HANDOFF.md, không tiếp tục Phase tiếp theo.*
+*Nếu kết quả dưới 122/122 → ghi rõ items fail vào HANDOFF.md, không push main / không build IPA tiếp.*

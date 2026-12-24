@@ -91,3 +91,7 @@ jspm_packages/
 
 # Local tooling
 .hermes/
+
+# Capacitor IPA artifacts (build from dist, khong commit binary)
+*.ipa
+repomix-output.xml
