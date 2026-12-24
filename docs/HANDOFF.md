@@ -1398,3 +1398,50 @@ Quản lý hỏi bản IPA có dính bug tìm kiếm không; nô tài kết lu�
 ### Commit cuối cùng của ca này
 Hash: (xem git log)
 Message: fix(menu): persist deleted-item tombstones so default items stay deleted
+
+---
+
+## [2026-12-25] — opencode — Rà soát toàn diện (web + IPA): fix lỗi, dọn code/docs, thiết kế lại Quản Lý Menu, hóa đơn text gom nhóm, bump 2.14.1 + push + build IPA [QUẢN LÝ CẤP TOÀN QUYỀN]
+### Phạm vi & phương pháp
+Quản lý cấp toàn quyền, không cần hỏi. Rà soát 3 hướng song song (lưu trữ/hooks, luồng món/thanh toán/lịch sử, QR/menu/docs) + tự kiểm chứng từng lỗi trên code thật trước khi sửa. Nguyên tắc giữ lại: không đổi key cũ, không commit server.url, không đổi UI ngoài yêu cầu (trừ MenuView được yêu cầu thiết kế lại), giữ ngữ nghĩa merge giá theo code.
+### Lỗi đã fix — lưu trữ/dữ liệu
+- Brick khi dữ liệu hỏng: validator kiểm tra sâu từng order/menu item; cả 4 hook tải thêm `.catch` fallback + neo ref (app mở được thay vì kẹt LoadingScreen)
+- Ghi LS bị hoãn sau IDB trong hàng đợi: `persistWithBackup` giờ ghi localStorage ĐỒNG BỘ ngay lúc gọi (envelope+revision cấp tại lúc gọi), chỉ mirror IDB xếp hàng; trả boolean thành công từng lớp
+- Heal có thể đè ngược bản mới hơn: heal đọc lại 3 lớp lúc chạy, chỉ ghi đè lớp cũ hơn; `checkVersion` chỉ bump `data_version` khi ghi nâng cấp xác nhận thành công; premigration snapshot chỉ chụp khi sắp migration thật
+- `applyVersionUpdate` chờ `flushStorageWrites()` (timeout 1200ms) rồi mới reload; seed lại `app_version` từ IDB khi LS mất key (banner không chết)
+- App effects ghi currentScreen/selectedTableId bọc try/catch (hết quota không văng ErrorBoundary)
+- Nhập JSON QR: validator chặt (id/tên/path không rỗng, path ≤2MB, BIN `/^\d{6}$/`, STK đúng dạng) + chống trùng ngay trong payload nhập
+### Lỗi đã fix — món/thanh toán/lịch sử
+- Trùng dòng cùng menuItem.id (khi dòng cũ đã có topping): `addItemsToTable` luôn gộp vào dòng sẵn có; `mergeOrderItems` hợp nhất dòng trùng thay vì ghi đè mất món; dữ liệu cũ trùng dòng được hợp nhất lúc tải bàn — tổng tiền bảo toàn (test gồm kiểm chứng)
+- Thanh toán bấm trùng tạo 2 bill: guard `submitted` trong PaymentMethodModal + bill id đơn điệu (counter)
+- Gộp bàn mất chênh giá snapshot: giữ price dòng đầu (hạn chế đã biết, ghi trong AGENTS) — không tách dòng theo giá vì vỡ bất biến 1-id-1-dòng
+- Đếm món: thêm bucket Ship/Khác; đóng dấu `menuItem.category` snapshot khi thêm món để bill cũ phân loại đúng kể cả sau khi món bị xóa khỏi menu; top bán chạy tách theo loại:id:giá (hết gộp "Chanh leo" món với topping, "Táo dứa" 40k với 45k) và dùng `getTopSellingItems` thật
+- Ảnh hóa đơn dính checkbox/viền chọn khi xuất: cờ isCapturing ẩn trong lúc chụp; cardRef dọn khi unmount; Xuất ảnh/Hoàn tác khóa khi chọn ≠1 bill (trước đây chỉ tác động bill đầu nhưng báo theo tổng chọn)
+- QR tự thêm của BIDV bị ghi JJW: suy method từ BIN 970418; danh sách QR chưa bấm được khi QRManager chưa load xong; WakeLock không rò rỉ khi đóng QR động nhanh
+- DailySummary tự cập nhật qua nửa đêm (interval 30s); OrderView remount theo bàn (`key={table.id}`) hết dính tìm kiếm/scroll của bàn cũ; nút disabled mờ đi; Toast đếm giờ theo cả message; NoteModal trim + chống trùng tag; receipt bỏ qua ghi chú toàn khoảng trắng
+- Tìm kiếm món: chặn query toàn ký tự bỏ dấu (token rỗng → 0 kết quả), gộp khoảng trắng cho rank khớp nguyên văn, thêm dòng "Không tìm thấy món nào"
+### Menu — tombstone nhóm + id không tái dùng + thiết kế lại + hóa đơn text gom nhóm
+- Xóa/đổi tên NHÓM gốc không còn hồi sinh/nhân đôi: tombstone `deleted_menu_categories` lọc ở merge; đổi tên ghi tombstone tên cũ; tạo lại trùng tên thì gỡ tombstone
+- Cấp id món mới = max(id đang có, id mặc định, id đã xóa)+1 — không tái dùng id đã xóa (bỏ `restoreMenuItem` thừa)
+- Xóa món/nhóm có ConfirmDialog (thay luôn `window.confirm` sót cuối cùng ở MenuView — WKWebView nuốt); thêm/sửa món validate (tên trim, giá nguyên >0, chống trùng tên trong nhóm) + toast khi sai; sửa giá món gốc có toast nhắc xuất Log đồng bộ (merge ghi đè giá theo code là chủ ý để lan giá từ constants — giữ nguyên, đã ghi rõ trong AGENTS mục 4)
+- **Thiết kế lại Quản Lý Menu** (theo yêu cầu): bỏ bảng thô + màu hex cứng, thay bằng thẻ món dùng CSS variables của app, nút Quay lại hiện rõ, ô tìm kiếm thông minh đầu trang (không dấu, sai thứ tự từ, theo tên nhóm, hiện nhãn nhóm trên kết quả, × xóa tìm), dải chip nhóm cuộn ngang kèm số món, form thêm món dạng thẻ có submit bằng Enter, trạng thái rỗng rõ ràng. Toàn bộ logic (thêm/sửa giá/xóa/log/export) giữ nguyên qua handlers cũ
+- **Hóa đơn text gom theo nhóm** (bổ sung theo yêu cầu): `formatReceiptText` in tiêu đề từng nhóm (CÀ PHÊ, TRÀ…) rồi các món trong nhóm; ưu tiên snapshot category, thiếu thì tra menu hiện tại; không tra được gì thì phẳng như cũ (không hiện KHÁC vô nghĩa). Đã truyền `menuCategories` qua OrderView → PaymentMethodModal
+### Dọn thừa
+- Code chết: ThemeContext (no-op toàn tập, xóa file + gỡ provider), 4 icon không dùng, `ViewType`, `DB_KEYS.THEME`, `minCompatibleVersion`, `db.removeItem/openDB`, `parseValidatedJSON`/`readWithFallback`, export thừa `TableTransferMode` ở TableTransferModal, `shareReceiptText`, field `label/accountName` của TransferHistoryItem, field `method` bị bỏ rơi trong QRPanel; tính tổng tiền ở Table dùng chung `calcOrderTotal` thay vì lặp lại công thức
+- File thừa: snapshot docs 2026-04-22 (FINAL-REPORT, commit-log, final-build, final-ts-check, baseline-eslint), ảnh QR mồ côi `QR HKD Bong Tingee BIDV.png` (682KB, bản dùng là BIDV2), thư mục nháp cũ `POSApp-source/` (wrapper WebView tiền-Capacitor) và `repomix-output.xml` ở gốc; gỡ devDeps không dùng `jimp`/`sharp`
+- Tài liệu: viết lại AGENTS.md bản 2.0 theo code thật (storage 3 lớp, Capacitor/IPA, tombstone, bất biến luồng tiền, quy trình build IPA); TESTING_CHECKLIST sửa các mục sai (theme cố định dark, Trong Nhà 12 bàn, QR +tiền, sửa giá theo cơ chế merge, thêm 12.13–12.15 + 13.6 IPA offline) và đếm lại tổng 122 items
+### Quyết định đã tự đưa ra
+- Giữ ngữ nghĩa merge "giá trong code thắng" cho món gốc (đường lan giá 39 món vừa làm phụ thuộc vào nó); chỉ thêm toast nhắc xuất Log khi sửa giá món gốc
+- Giữ các món trùng tên khác giá trong constants (quản lý đã chốt giữ ở ca giá) và các nút Quay lại vô hình ở màn khác (pattern chủ đích kết hợp vuốt-quay-lại; riêng Quản Lý Menu thiết kế mới cho nút hiện rõ)
+- Salvage từng phần tử hỏng trong history/tables chưa làm: validator chặt hơn sẽ loại lớp hỏng vàfallback sang lớp backup/defaults (app sống sót, mất phần hỏng) thay vì lọc từng phần tử — chấp nhận rủi ro còn lại này, ghi trong AGENTS
+- Bump 2.14.0 → 2.14.1 (package.json + lock) để máy cũ hiện banner cập nhật + đặt tên IPA; không đổi data_version (chỉ thêm key mới, tương thích ngược)
+### Kiểm chứng
+- Script logic 23/23 PASS (gộp dòng trùng bảo toàn tổng tiền, bucket Ship/Khác/snapshot, top bán chạy tách loại:giá, receipt bỏ ghi chú trắng, tombstone nhóm + đổi tên không nhân đôi, search gồm query toàn dấu thanh rời, MenuView render đủ phần mới)
+- Script receipt riêng 5/5 PASS (gom nhóm theo menu lookup lẫn snapshot, phẳng khi không tra được)
+- `tsc --noEmit` 0 errors · eslint 0 errors · `npm run build` thành công (index 252.45 kB / gzip 80.15 kB)
+### Push + IPA
+- Push toàn bộ lên `origin/main` theo toàn quyền đã cấp (Vercel auto-deploy web; gồm cả 3 commit chưa push của các ca trước: giá menu 0eb7962, tìm kiếm c24fc57, tombstone món a27f79d)
+- Build IPA 2.14.1 unsigned: build → cap sync → archive SUCCEEDED → `BongCafePOS-v2.14.1-unsigned.ipa` 5.8MB tại Desktop + gốc repo (không commit binary); verify: 56 files, 0 __MACOSX, capacitor.config.json không server.url, có public/index.html + Assets.car, bundle chứa giá mới 40k + khóa tombstone mới. Đã xóa 2 file IPA 2.14.0 cũ
+### Commit cuối cùng của ca này
+Hash: (xem git log)
+Message: xem git log --oneline (nhóm fix storage/order/menu-qr/chore + handoff)
