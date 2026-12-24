@@ -135,35 +135,9 @@ async function setItem<T>(key: string, value: T): Promise<void> {
   });
 }
 
-async function removeItem(key: string): Promise<void> {
-  const database = await openDB();
-  return new Promise<void>((resolve, reject) => {
-    let transaction: IDBTransaction;
-    try {
-      transaction = database.transaction('keyval', 'readwrite');
-    } catch (err) {
-      resetDBConnection();
-      reject(err);
-      return;
-    }
-    const store = transaction.objectStore('keyval');
-    const request = store.delete(key);
-
-    let requestError: unknown = null;
-    request.onerror = () => {
-      requestError = request.error;
-    };
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? requestError);
-    transaction.onabort = () => reject(transaction.error ?? requestError);
-  });
-}
-
 export const db = {
   getItem,
   setItem,
-  removeItem,
-  openDB,
 };
 
 export const DB_KEYS = {
@@ -173,10 +147,10 @@ export const DB_KEYS = {
   HISTORY: 'history',
   MENU_CATEGORIES: 'menuCategories',
   DELETED_MENU_ITEMS: 'deleted_menu_items',
+  DELETED_MENU_CATEGORIES: 'deleted_menu_categories',
   CUSTOM_QR: 'custom_qr_accounts',
   HIDDEN_DEFAULT_QR: 'hidden_default_qrs',
   TRANSFER_HISTORY: 'qr_transfer_history',
   APP_VERSION: 'app_version',
   DATA_VERSION: 'data_version',
-  THEME: 'pos_app_theme',
 } as const;

@@ -8,17 +8,23 @@ import type { MenuCategory, MenuItem } from '../types';
  * - `deletedItemIds` là danh sách món gốc người dùng đã xóa trong Quản Lý
  *   Menu: không có danh sách này, món mặc định bị xóa sẽ bị hồi sinh ở
  *   mỗi lần tải lại vì vòng lặp dưới luôn nạp đủ món mặc định theo id.
+ * - `deletedCategoryNames` tương tự cho NHÓM gốc đã xóa/đổi tên: không có
+ *   danh sách này, nhóm gốc bị xóa sẽ hồi sinh, nhóm gốc bị đổi tên sẽ
+ *   xuất hiện cả bản gốc lẫn bản đã đổi tên với cùng id món.
  * @param saved - Menu đã lưu trên thiết bị
  * @param deletedItemIds - Id món người dùng đã xóa (tombstones)
- * @returns Menu sau khi gộp, đã loại các món trong danh sách đã xóa
+ * @param deletedCategoryNames - Tên nhóm gốc người dùng đã xóa/đổi tên
+ * @returns Menu sau khi gộp, đã loại các món/nhóm trong danh sách đã xóa
  */
 export function mergeMenuWithDefaults(
   saved: MenuCategory[],
-  deletedItemIds: Iterable<number> = []
+  deletedItemIds: Iterable<number> = [],
+  deletedCategoryNames: Iterable<string> = []
 ): MenuCategory[] {
   const deletedIds = new Set(deletedItemIds);
+  const deletedNames = new Set(deletedCategoryNames);
   if (!Array.isArray(saved)) {
-    return MENU_CATEGORIES.map((cat) => ({
+    return MENU_CATEGORIES.filter((cat) => !deletedNames.has(cat.name)).map((cat) => ({
       name: cat.name,
       items: cat.items.filter((i) => !deletedIds.has(i.id)),
     }));
@@ -30,6 +36,7 @@ export function mergeMenuWithDefaults(
   const savedByName = new Map(saved.map((c) => [c.name, c] as const));
 
   for (const defCat of MENU_CATEGORIES) {
+    if (deletedNames.has(defCat.name)) continue;
     const savedCat = savedByName.get(defCat.name);
     const defaultItems = defCat.items.filter((i) => !deletedIds.has(i.id));
 
@@ -57,7 +64,7 @@ export function mergeMenuWithDefaults(
   }
 
   for (const savedCat of saved) {
-    if (!defaultItemsByCategory.has(savedCat.name)) {
+    if (!defaultItemsByCategory.has(savedCat.name) && !deletedNames.has(savedCat.name)) {
       merged.push({
         name: savedCat.name,
         items: savedCat.items.filter((i) => !deletedIds.has(i.id)),

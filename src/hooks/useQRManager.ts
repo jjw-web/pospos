@@ -54,16 +54,29 @@ export function useQRManager() {
       loadValidated(DB_KEYS.CUSTOM_QR, isQRAccountArray, [], 'customQRs'),
       loadValidated(DB_KEYS.HIDDEN_DEFAULT_QR, isStringArray, [], 'hiddenDefaults'),
       loadValidated(DB_KEYS.TRANSFER_HISTORY, isTransferHistoryArray, [], 'transferHistory'),
-    ]).then(([qr, hidden, hist]) => {
-      if (cancelled) return;
-      lastPersistedCustomQRRef.current = JSON.stringify(qr);
-      lastPersistedHiddenRef.current = JSON.stringify(hidden);
-      lastPersistedTransferRef.current = JSON.stringify(hist);
-      setCustomQRs(qr);
-      setHiddenDefaults(hidden);
-      setTransferHistory(hist);
-      setIsLoaded(true);
-    });
+    ])
+      .then(([qr, hidden, hist]) => {
+        if (cancelled) return;
+        lastPersistedCustomQRRef.current = JSON.stringify(qr);
+        lastPersistedHiddenRef.current = JSON.stringify(hidden);
+        lastPersistedTransferRef.current = JSON.stringify(hist);
+        setCustomQRs(qr);
+        setHiddenDefaults(hidden);
+        setTransferHistory(hist);
+        setIsLoaded(true);
+      })
+      .catch((err) => {
+        // Tải hỏng → dùng rỗng + neo ref để không ghi đè dữ liệu thật
+        if (cancelled) return;
+        console.error('[useQRManager] Load QR that bai, dung danh sach rong:', err);
+        lastPersistedCustomQRRef.current = JSON.stringify([]);
+        lastPersistedHiddenRef.current = JSON.stringify([]);
+        lastPersistedTransferRef.current = JSON.stringify([]);
+        setCustomQRs([]);
+        setHiddenDefaults([]);
+        setTransferHistory([]);
+        setIsLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -149,9 +162,16 @@ export function useQRManager() {
         : [];
       const existingIds = new Set(current.map((q) => q.id));
       const existingNames = new Set(current.map((q) => q.name.toLowerCase()));
-      const fresh = parsed.filter(
-        (q) => !existingIds.has(q.id) && !existingNames.has(q.name.toLowerCase())
-      );
+      // Chống trùng ngay trong payload nhập: mục vừa nhận phải vào set,
+      // nếu không cùng một QR dán hai lần sẽ được thêm cả hai.
+      const fresh: QRAccount[] = [];
+      for (const q of parsed) {
+        const nameKey = q.name.toLowerCase();
+        if (existingIds.has(q.id) || existingNames.has(nameKey)) continue;
+        existingIds.add(q.id);
+        existingNames.add(nameKey);
+        fresh.push(q);
+      }
       const next = [...current, ...fresh];
       lastPersistedCustomQRRef.current = JSON.stringify(next);
       setCustomQRs(next);

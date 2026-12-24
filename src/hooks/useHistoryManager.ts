@@ -29,12 +29,21 @@ export function useHistoryManager() {
 
   useEffect(() => {
     let cancelled = false;
-    loadHistoryFromDB().then((dbHistory) => {
-      if (cancelled) return;
-      lastPersistedHistoryRef.current = JSON.stringify(dbHistory);
-      setHistory(dbHistory);
-      setIsLoaded(true);
-    });
+    loadHistoryFromDB()
+      .then((dbHistory) => {
+        if (cancelled) return;
+        lastPersistedHistoryRef.current = JSON.stringify(dbHistory);
+        setHistory(dbHistory);
+        setIsLoaded(true);
+      })
+      .catch((err) => {
+        // Tải hỏng → lịch sử trống + neo ref để không ghi đè dữ liệu thật
+        if (cancelled) return;
+        console.error('[useHistoryManager] Load history that bai, dung lich su rong:', err);
+        lastPersistedHistoryRef.current = JSON.stringify([]);
+        setHistory([]);
+        setIsLoaded(true);
+      });
     return () => {
       cancelled = true;
     };

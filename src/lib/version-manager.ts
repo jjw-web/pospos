@@ -3,6 +3,7 @@ import { upgradeTablesPayload } from './data-upgrader';
 import { db, DB_KEYS } from './db';
 import {
   BACKUP_SUFFIX,
+  flushStorageWrites,
   isTableEntries,
   persistWithBackup,
   readWithFallbackValidated,
@@ -30,7 +31,8 @@ export function getVersionUpdateInfo(): {
 }
 
 /**
- * Áp dụng cập nhật version: lưu storage rồi reload trang.
+ * Áp dụng cập nhật version: lưu storage, chờ hàng đợi ghi xong rồi reload.
+ * Reload ngay có thể cắt ngang các lần ghi IndexedDB còn treo.
  */
 export function applyVersionUpdate(): void {
   try {
@@ -41,7 +43,15 @@ export function applyVersionUpdate(): void {
   } catch {
     // ignore storage errors
   }
-  window.location.reload();
+  let reloaded = false;
+  const reload = () => {
+    if (reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  };
+  void flushStorageWrites().then(reload, reload);
+  // Hàng đợi kẹt (IDB blocked) cũng không được giữ người dùng mãi ở màn cũ
+  window.setTimeout(reload, 1200);
 }
 
 let storageReadyPromise: Promise<void> | null = null;
@@ -53,8 +63,14 @@ let storageReadyPromise: Promise<void> | null = null;
 export function ensureStorageReady(): Promise<void> {
   if (!storageReadyPromise) {
     storageReadyPromise = (async () => {
-      await snapshotBeforeFirstMigration();
+      const currentDataVersion = await readDataVersion();
+      const migrationPending =
+        currentDataVersion === null || currentDataVersion < APP_CONFIG.dataVersion;
+      // Chỉ chụp snapshot khi sắp chạy migration thật — chụp vô điều kiện
+      // chỉ tốn quota localStorage (3 bản copy của hai key lớn nhất).
+      if (migrationPending) await snapshotBeforeFirstMigration();
       await checkVersion();
+      await seedAppVersionFromDB();
     })().catch((err) => {
       // Khong duoc de unhandled rejection lam trang man hinh tren WKWebView.
       // Load du lieu van tiep tuc bang ban thang hien co.
@@ -62,6 +78,20 @@ export function ensureStorageReady(): Promise<void> {
     });
   }
   return storageReadyPromise;
+}
+
+/**
+ * Banner cập nhật chỉ đọc app_version từ localStorage; khi key này bị mất
+ * (dù IndexedDB còn giữ) banner sẽ không bao giờ hiện lại. Seed lại từ IDB.
+ */
+async function seedAppVersionFromDB(): Promise<void> {
+  try {
+    if (localStorage.getItem(DB_KEYS.APP_VERSION)) return;
+    const fromDB = await db.getItem<string>(DB_KEYS.APP_VERSION);
+    if (fromDB) localStorage.setItem(DB_KEYS.APP_VERSION, fromDB);
+  } catch {
+    // bỏ qua — banner chỉ là tiện ích
+  }
 }
 
 async function readDataVersion(): Promise<number | null> {
@@ -92,7 +122,7 @@ async function readDataVersion(): Promise<number | null> {
  * Chi tang data_version SAU KHI ghi ban nang cap thanh cong.
  * Ham nay khong bao gio reject (moi loi deu duoc catch ben trong).
  */
-export async function checkVersion(): Promise<void> {
+async function checkVersion(): Promise<void> {
   try {
     const currentDataVersion = await readDataVersion();
 
@@ -112,7 +142,15 @@ export async function checkVersion(): Promise<void> {
         APP_CONFIG.dataVersion
       );
       if (upgradedPayload !== result.candidate.payload) {
-        await persistWithBackup(DB_KEYS.TABLES, upgradedPayload);
+        const written = await persistWithBackup(DB_KEYS.TABLES, upgradedPayload);
+        if (!written) {
+          // Cả hai lớp đều ghi hỏng: chưa bump data_version để lần mở sau
+          // chạy lại migration thay vì bỏ qua vĩnh viễn.
+          console.error(
+            '[version-manager] Ghi ban nang cap tables that bai o ca hai lop, chua bump data_version.'
+          );
+          return;
+        }
       }
     }
 
