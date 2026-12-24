@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { QR_ACCOUNTS } from '../constants';
-import type { PaymentMethod, QRAccount, TransferHistoryItem } from '../src/types';
+import type { QRAccount, TransferHistoryItem } from '../src/types';
 import { useQRManager } from '../src/hooks/useQRManager';
 import {
   VIETQR_BANKS,
@@ -22,10 +22,7 @@ import {
 import { includesNormalized } from '../src/lib/string-utils';
 import ConfirmDialog from './ConfirmDialog';
 
-// Thêm field method vào QR_ACCOUNTS để map đúng method
-// Ví dụ: { name: 'QR BIDV', path: '/qr/bidv.png', method: 'BIDV' }
 type DefaultQRAccount = (typeof QR_ACCOUNTS)[number] & {
-  method?: PaymentMethod;
   bankBin?: string;
   accountNumber?: string;
   accountName?: string;
@@ -353,6 +350,7 @@ const PicsTab: React.FC<PicsTabProps> = ({
           }}
         >
           <img
+            key={selectedQR.path}
             src={selectedQR.path}
             alt={selectedQR.name}
             style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
@@ -649,24 +647,32 @@ const AddQRPopup: React.FC<AddQRPopupProps> = ({ existingNames, onClose, onSave,
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Đếm lượt nhận diện: kết quả của lượt cũ (resolve sau) không được
+  // ghi đè lên preview mới — gắn BIN/STK của ảnh này sang ảnh khác.
+  const detectSeqRef = useRef(0);
+
   // Tự decode QR → điền tên + giữ BIN/STK. Thất bại thì nhập tay như cũ.
   const autoDetect = async (dataUrl: string) => {
+    const seq = ++detectSeqRef.current;
     setDetected(null);
     setDetecting(true);
     try {
       const found = await detectAccountFromDataUrl(dataUrl);
+      if (seq !== detectSeqRef.current) return;
       setDetected(found);
       if (found) {
         setName((prev) => (prev.trim() ? prev : buildAutoQRName(found.bankBin)));
       }
     } finally {
-      setDetecting(false);
+      if (seq === detectSeqRef.current) setDetecting(false);
     }
   };
 
   const handlePickFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
+    detectSeqRef.current++;
+    setDetected(null);
     const dataUrl = await compressImageFile(file);
     if (!dataUrl) {
       setError('Không đọc được file ảnh.');
@@ -679,6 +685,9 @@ const AddQRPopup: React.FC<AddQRPopupProps> = ({ existingNames, onClose, onSave,
 
   const handleUseLink = async () => {
     setError(null);
+    // Xóa nhận diện cũ ngay: link mới fetch hỏng cũng không giữ BIN/STK ảnh trước
+    detectSeqRef.current++;
+    setDetected(null);
     if (!isValidImageUrl(link)) {
       setError('Link chưa đúng (phải bắt đầu http...).');
       return;
@@ -784,6 +793,7 @@ const AddQRPopup: React.FC<AddQRPopupProps> = ({ existingNames, onClose, onSave,
           {preview && (
             <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '12px', textAlign: 'center' }}>
               <img
+                key={preview}
                 src={preview}
                 alt="Preview"
                 style={{ maxWidth: '100%', maxHeight: '180px', objectFit: 'contain' }}

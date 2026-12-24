@@ -2,8 +2,6 @@ export type PaymentMethod = 'Cash' | 'BIDV' | 'JJW';
 
 export type TableLayout = 'Inside' | 'Outside';
 
-export type ViewType = TableLayout;
-
 export type TableTransferMode = 'move' | 'merge';
 
 export type TableStatus = 'available' | 'occupied';
@@ -91,7 +89,5 @@ export interface QRAccount {
 export interface TransferHistoryItem {
   bankBin: string;
   accountNumber: string;
-  accountName?: string;
-  label?: string;
   lastUsed: string;
 }

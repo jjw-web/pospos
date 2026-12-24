@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { TableData } from '../src/types';
+import { calcOrderTotal } from '../src/lib/order-utils';
 
 interface TableProps {
   table: TableData;
@@ -9,13 +10,7 @@ interface TableProps {
 const Table: React.FC<TableProps> = ({ table, onSelect }) => {
   const [isHovered, setIsHovered] = useState(false);
 
-  // Calculate total bill amount including toppings
-  const totalAmount =
-    table.order?.reduce((sum, item) => {
-      const toppingsTotal =
-        item.toppings?.reduce((tSum, topping) => tSum + topping.price * topping.quantity, 0) || 0;
-      return sum + item.menuItem.price * item.quantity + toppingsTotal;
-    }, 0) || 0;
+  const totalAmount = calcOrderTotal(table.order ?? []);
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -97,6 +92,14 @@ const Table: React.FC<TableProps> = ({ table, onSelect }) => {
       onClick={() => onSelect(table.id)}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(table.id);
+        }
+      }}
       aria-label={`Bàn ${table.name} - ${table.status === 'available' ? 'Trống' : 'Có khách'}`}
     >
       {/* Purple Banner */}

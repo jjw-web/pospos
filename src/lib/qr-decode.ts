@@ -108,11 +108,16 @@ export async function decodeQRFromDataUrl(dataUrl: string): Promise<string | nul
  * @returns dataURL, hoặc null
  */
 export async function fetchImageAsDataUrl(url: string): Promise<string | null> {
+  // Timeout 10s + chặn ảnh quá lớn: link treo mạng hoặc file vài chục MB
+  // không được giữ popup chờ vô hạn / phình storage.
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(url.trim());
+    const res = await fetch(url.trim(), { signal: controller.signal });
     if (!res.ok) return null;
     const blob = await res.blob();
     if (!blob.type.startsWith('image/')) return null;
+    if (blob.size > 5 * 1024 * 1024) return null;
     return await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onerror = () => resolve(null);
@@ -121,6 +126,8 @@ export async function fetchImageAsDataUrl(url: string): Promise<string | null> {
     });
   } catch {
     return null;
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 

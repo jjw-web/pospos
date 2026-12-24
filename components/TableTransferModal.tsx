@@ -1,7 +1,5 @@
 import React from 'react';
-import type { TableData } from '../src/types';
-
-export type TableTransferMode = 'move' | 'merge';
+import type { TableData, TableTransferMode } from '../src/types';
 
 interface TableTransferModalProps {
   mode: TableTransferMode;

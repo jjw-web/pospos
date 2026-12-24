@@ -6,7 +6,7 @@
  * @param file - File ảnh user chọn từ <input type="file">
  * @param maxDim - Cạnh dài nhất sau resize (mặc định 1000px — QR vẫn quét tốt)
  * @param quality - Chất lượng JPEG 0–1 (mặc định 0.85)
- * @returns dataURL JPEG (fallback: dataURL gốc nếu canvas lỗi)
+ * @returns dataURL JPEG đã nén, hoặc '' khi đọc/nén lỗi (caller báo lỗi, không lưu ảnh gốc vài MB)
  */
 export function compressImageFile(
   file: File,
@@ -19,7 +19,7 @@ export function compressImageFile(
     reader.onload = () => {
       const rawUrl = reader.result as string;
       const img = new Image();
-      img.onerror = () => resolve(rawUrl);
+      img.onerror = () => resolve('');
       img.onload = () => {
         try {
           const scale = Math.min(
@@ -33,7 +33,7 @@ export function compressImageFile(
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           if (!ctx) {
-            resolve(rawUrl);
+            resolve('');
             return;
           }
           // Nền trắng trước khi vẽ — JPEG không có alpha, tránh nền đen
@@ -43,7 +43,7 @@ export function compressImageFile(
           ctx.drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL('image/jpeg', quality));
         } catch {
-          resolve(rawUrl);
+          resolve('');
         }
       };
       img.src = rawUrl;

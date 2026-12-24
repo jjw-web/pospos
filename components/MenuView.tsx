@@ -1,15 +1,22 @@
 import React, { useState, useCallback } from 'react';
 import type { MenuItem, MenuCategory, PendingMenuLog } from '../src/types';
+import { MENU_CATEGORIES } from '../constants';
+import { normalizeVietnamese } from '../src/lib/string-utils';
 import Toast from './Toast';
+import ConfirmDialog from './ConfirmDialog';
 
 interface MenuViewProps {
   onBack: () => void;
   menuCategories: MenuCategory[];
   onUpdateMenuCategories: (categories: MenuCategory[]) => void;
+  // Id món đã xóa: dùng để cấp id mới không bao giờ tái dùng id cũ
+  deletedMenuItemIds?: number[];
   // Ghi nhận món đã xóa để merge không hồi sinh món gốc ở lần tải sau
   onDeleteMenuItems?: (itemIds: number[]) => void;
-  // Bỏ ghi nhận đã xóa khi thêm món mới tái dùng id của món đã xóa
-  onRestoreMenuItem?: (itemId: number) => void;
+  // Ghi nhận nhóm gốc đã xóa/đổi tên (tên CŨ) để không hồi sinh/nhân đôi
+  onDeleteCategory?: (categoryName: string) => void;
+  // Bỏ ghi nhận đã xóa khi tạo lại nhóm trùng tên nhóm gốc đã xóa
+  onRestoreCategory?: (categoryName: string) => void;
 }
 
 const LOG_STORAGE_KEY = 'pending_menu_changes';
@@ -165,8 +172,10 @@ const MenuView: React.FC<MenuViewProps> = ({
   onBack,
   menuCategories,
   onUpdateMenuCategories,
+  deletedMenuItemIds = [],
   onDeleteMenuItems,
-  onRestoreMenuItem,
+  onDeleteCategory,
+  onRestoreCategory,
 }) => {
   const [localMenuCategories, setLocalMenuCategories] = useState<MenuCategory[]>(menuCategories);
   const [selectedCategory, setSelectedCategory] = useState<string>(
@@ -190,6 +199,11 @@ const MenuView: React.FC<MenuViewProps> = ({
   const [showLogModal, setShowLogModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Xác nhận xóa dùng ConfirmDialog của app — window.confirm bị nuốt trên iOS WKWebView
+  const [confirmAction, setConfirmAction] = useState<{ message: string; onConfirm: () => void } | null>(
+    null
+  );
+  const [itemSearch, setItemSearch] = useState('');
 
   const refreshPendingLogs = useCallback(() => {
     setPendingLogs(loadPendingLogs());
@@ -200,7 +214,8 @@ const MenuView: React.FC<MenuViewProps> = ({
     height: '100dvh',
     overflowY: 'auto',
     WebkitOverflowScrolling: 'touch',
-    backgroundColor: '#111827',
+    backgroundColor: 'var(--bg-page)',
+    color: 'var(--text-main)',
     padding: '16px',
     paddingTop: 'calc(16px + env(safe-area-inset-top, 0px))',
     paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
@@ -208,164 +223,335 @@ const MenuView: React.FC<MenuViewProps> = ({
   };
 
   const wrapperStyle: React.CSSProperties = {
-    maxWidth: '1280px',
+    maxWidth: '720px',
     margin: '0 auto',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
   };
 
   const headerStyle: React.CSSProperties = {
     display: 'flex',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: '10px',
-    marginBottom: '24px',
+    alignItems: 'flex-start',
+    gap: '12px',
   };
 
   const titleStyle: React.CSSProperties = {
-    fontSize: '24px',
-    fontWeight: 'bold',
-    color: 'white',
+    fontSize: '22px',
+    fontWeight: 800,
+    margin: 0,
+    color: 'var(--text-main)',
   };
 
-  const backButtonStyle: React.CSSProperties = {
-    fontSize: '1.125rem',
-    fontWeight: 'bold',
-    padding: '8px 16px',
-    backgroundColor: '#6b7280',
-    color: 'white',
-    borderRadius: '8px',
-    border: 'none',
+  const subtitleStyle: React.CSSProperties = {
+    fontSize: '13px',
+    color: 'var(--text-muted)',
+    marginTop: '3px',
+  };
+
+  const backBtnStyle: React.CSSProperties = {
+    padding: '10px 16px',
+    borderRadius: '999px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    fontSize: '14px',
+    fontWeight: 600,
     cursor: 'pointer',
-    transition: 'background-color 0.2s ease',
-    opacity: 0,
-    pointerEvents: 'auto',
+    flexShrink: 0,
   };
 
-  const formStyle: React.CSSProperties = {
+  const toolbarStyle: React.CSSProperties = {
     display: 'flex',
+    gap: '8px',
     flexWrap: 'wrap',
-    gap: '10px',
-    marginBottom: '20px',
+  };
+
+  const toolBtnStyle: React.CSSProperties = {
+    flex: '1 1 170px',
+    padding: '12px 14px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    fontSize: '14px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    textAlign: 'center',
+  };
+
+  const searchWrapStyle: React.CSSProperties = {
+    position: 'relative',
+  };
+
+  const searchInputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '13px 44px 13px 16px',
+    borderRadius: '14px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    fontSize: '16px',
+    boxSizing: 'border-box',
+    outline: 'none',
+  };
+
+  const searchClearBtnStyle: React.CSSProperties = {
+    position: 'absolute',
+    right: '8px',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    width: '30px',
+    height: '30px',
+    borderRadius: '50%',
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    fontSize: '18px',
+    lineHeight: 1,
+    cursor: 'pointer',
+  };
+
+  const labelStyle: React.CSSProperties = {
+    fontSize: '12px',
+    fontWeight: 700,
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+  };
+
+  const chipsRowStyle: React.CSSProperties = {
+    display: 'flex',
+    gap: '8px',
+    overflowX: 'auto',
+    paddingBottom: '4px',
+    WebkitOverflowScrolling: 'touch',
+  };
+
+  const chipBaseStyle: React.CSSProperties = {
+    flexShrink: 0,
+    padding: '9px 14px',
+    borderRadius: '999px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    fontSize: '14px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  };
+
+  const chipActiveStyle: React.CSSProperties = {
+    ...chipBaseStyle,
+    backgroundColor: '#10b981',
+    borderColor: 'transparent',
+    color: '#ffffff',
+  };
+
+  const sectionActionsStyle: React.CSSProperties = {
+    display: 'flex',
+    gap: '8px',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  };
+
+  const smallBtnStyle: React.CSSProperties = {
+    padding: '9px 13px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-main)',
+    fontSize: '13px',
+    fontWeight: 600,
+    cursor: 'pointer',
+  };
+
+  const smallDangerBtnStyle: React.CSSProperties = {
+    ...smallBtnStyle,
+    backgroundColor: '#ef4444',
+    borderColor: 'transparent',
+    color: '#ffffff',
+  };
+
+  const formCardStyle: React.CSSProperties = {
+    display: 'flex',
+    gap: '8px',
+    flexWrap: 'wrap',
+    padding: '14px',
+    borderRadius: '16px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
   };
 
   const inputStyle: React.CSSProperties = {
-    padding: '8px 12px',
-    borderRadius: '6px',
-    border: '1px solid #374151',
-    backgroundColor: '#1f2937',
-    color: 'white',
-    flex: '1',
+    flex: '1 1 160px',
     minWidth: '140px',
+    padding: '11px 12px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-page)',
+    color: 'var(--text-main)',
+    fontSize: '15px',
+    boxSizing: 'border-box',
+    outline: 'none',
   };
 
-  const addButtonStyle: React.CSSProperties = {
-    padding: '8px 16px',
+  const addBtnStyle: React.CSSProperties = {
+    padding: '11px 18px',
+    borderRadius: '10px',
+    border: 'none',
     backgroundColor: '#10b981',
-    color: 'white',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    transition: 'background-color 0.2s',
-  };
-
-  const tableStyle: React.CSSProperties = {
-    width: '100%',
-    borderCollapse: 'collapse',
-    marginTop: '20px',
-    color: 'white',
-  };
-
-  const cellStyle: React.CSSProperties = {
-    padding: '12px',
-    borderBottom: '1px solid #374151',
-    textAlign: 'left',
-  };
-
-  const deleteButtonStyle: React.CSSProperties = {
-    padding: '6px 12px',
-    backgroundColor: '#ef4444',
-    color: 'white',
-    border: 'none',
-    borderRadius: '6px',
+    color: '#ffffff',
+    fontSize: '15px',
+    fontWeight: 700,
     cursor: 'pointer',
   };
 
-  const editButtonStyle: React.CSSProperties = {
-    padding: '6px 12px',
+  const listStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+  };
+
+  const itemCardStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '13px 14px',
+    borderRadius: '14px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-surface)',
+  };
+
+  const itemInfoStyle: React.CSSProperties = {
+    flex: 1,
+    minWidth: 0,
+  };
+
+  const itemNameStyle: React.CSSProperties = {
+    fontSize: '16px',
+    fontWeight: 600,
+    color: 'var(--text-main)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  };
+
+  const itemMetaStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+    marginTop: '3px',
+  };
+
+  const catTagStyle: React.CSSProperties = {
+    padding: '2px 8px',
+    borderRadius: '999px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-page)',
+    fontSize: '11px',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+  };
+
+  const priceStyle: React.CSSProperties = {
+    fontSize: '15px',
+    fontWeight: 700,
+    color: '#3498db',
+  };
+
+  const rowBtnsStyle: React.CSSProperties = {
+    display: 'flex',
+    gap: '8px',
+    flexShrink: 0,
+  };
+
+  const editBtnStyle: React.CSSProperties = {
+    padding: '9px 12px',
+    borderRadius: '10px',
+    border: 'none',
     backgroundColor: '#3b82f6',
-    color: 'white',
-    border: 'none',
-    borderRadius: '6px',
+    color: '#ffffff',
+    fontSize: '14px',
+    fontWeight: 600,
     cursor: 'pointer',
-    marginRight: '8px',
+    whiteSpace: 'nowrap',
   };
 
-  const saveButtonStyle: React.CSSProperties = {
-    padding: '6px 12px',
+  const deleteBtnStyle: React.CSSProperties = {
+    ...editBtnStyle,
+    backgroundColor: '#ef4444',
+  };
+
+  const saveBtnStyle: React.CSSProperties = {
+    ...editBtnStyle,
     backgroundColor: '#10b981',
-    color: 'white',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    marginRight: '8px',
   };
 
-  const cancelButtonStyle: React.CSSProperties = {
-    padding: '6px 12px',
-    backgroundColor: '#6b7280',
-    color: 'white',
+  const cancelBtnStyle: React.CSSProperties = {
+    padding: '9px 12px',
+    borderRadius: '10px',
     border: 'none',
-    borderRadius: '6px',
+    backgroundColor: '#6b7280',
+    color: '#ffffff',
+    fontSize: '14px',
+    fontWeight: 600,
     cursor: 'pointer',
-    marginRight: '8px',
+    whiteSpace: 'nowrap',
   };
 
   const priceInputStyle: React.CSSProperties = {
-    padding: '6px 8px',
-    borderRadius: '4px',
-    border: '1px solid #374151',
-    backgroundColor: '#1f2937',
-    color: 'white',
-    width: '120px',
-    fontSize: '14px',
+    width: '130px',
+    padding: '9px 10px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-page)',
+    color: 'var(--text-main)',
+    fontSize: '15px',
+    boxSizing: 'border-box',
+    outline: 'none',
   };
 
-  // Sync toolbar button styles — CSS Variables compatible with Dark Theme
-  const logButtonStyle: React.CSSProperties = {
-    padding: '8px 14px',
-    backgroundColor: 'var(--bg-surface, #1f2937)',
-    color: 'var(--text-main, white)',
-    border: '1px solid var(--border, #374151)',
-    borderRadius: '8px',
-    cursor: 'pointer',
+  const emptyStyle: React.CSSProperties = {
+    textAlign: 'center',
+    padding: '28px 12px',
+    color: 'var(--text-muted)',
     fontSize: '14px',
-    fontWeight: 600,
-    transition: 'background-color 0.2s',
+    border: '1px dashed var(--border)',
+    borderRadius: '14px',
   };
 
-  const exportButtonStyle: React.CSSProperties = {
-    padding: '8px 14px',
-    backgroundColor: 'var(--bg-surface, #1f2937)',
-    color: 'var(--text-main, white)',
-    border: '1px solid var(--border, #374151)',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    fontSize: '14px',
-    fontWeight: 600,
-    transition: 'background-color 0.2s',
-  };
 
   const handleAddItem = () => {
-    if (newItem.name && newItem.price) {
-      const maxId = localMenuCategories.reduce((max, category) => {
-        const categoryMaxId = Math.max(...category.items.map((item) => item.id), 0);
-        return Math.max(max, categoryMaxId);
-      }, 0);
+    const cleanName = newItem.name?.trim() ?? '';
+    const price = Number(newItem.price);
+    if (!cleanName || !Number.isInteger(price) || price <= 0) {
+      setToastMessage('Nhập tên món và giá là số nguyên lớn hơn 0.');
+      return;
+    }
+    const isDuplicateName = localMenuCategories
+      .find((c) => c.name === selectedCategory)
+      ?.items.some((i) => i.name.trim().toLowerCase() === cleanName.toLowerCase());
+    if (isDuplicateName) {
+      setToastMessage('Món này đã có trong nhóm rồi.');
+      return;
+    }
+    {
+      // Không bao giờ tái dùng id: xét cả món mặc định trong code lẫn món
+      // đã xóa (tombstone). Tái dùng id đã xóa sẽ làm merge hồi sinh bản
+      // gốc trùng id với món mới.
+      const maxId = [
+        ...localMenuCategories.flatMap((category) => category.items.map((item) => item.id)),
+        ...MENU_CATEGORIES.flatMap((category) => category.items.map((item) => item.id)),
+        ...deletedMenuItemIds,
+      ].reduce((max, id) => Math.max(max, id), 0);
 
       const item: MenuItem = {
         id: maxId + 1,
-        name: newItem.name,
-        price: Number(newItem.price),
+        name: cleanName,
+        price,
       };
 
       const updatedCategories = localMenuCategories.map((category) =>
@@ -393,12 +579,20 @@ const MenuView: React.FC<MenuViewProps> = ({
 
       // Gọi callback để cập nhật menu ở cấp ứng dụng
       onUpdateMenuCategories(updatedCategories);
-      // Id mới có thể trùng id món đã xóa trước đó (maxId + 1) → bỏ tombstone
-      onRestoreMenuItem?.(item.id);
     }
   };
 
   const handleDeleteItem = (categoryName: string, itemId: number) => {
+    const targetItem = localMenuCategories
+      .find((c) => c.name === categoryName)
+      ?.items.find((i) => i.id === itemId);
+    setConfirmAction({
+      message: `Xóa món "${targetItem?.name ?? itemId}" khỏi menu?`,
+      onConfirm: () => performDeleteItem(categoryName, itemId),
+    });
+  };
+
+  const performDeleteItem = (categoryName: string, itemId: number) => {
     const updatedCategories = localMenuCategories.map((category) =>
       category.name === categoryName
         ? { ...category, items: category.items.filter((item) => item.id !== itemId) }
@@ -420,6 +614,10 @@ const MenuView: React.FC<MenuViewProps> = ({
   };
 
   const handleSavePrice = () => {
+    if (editingPriceItem && (!Number.isInteger(editingPrice) || editingPrice <= 0)) {
+      setToastMessage('Giá phải là số nguyên lớn hơn 0.');
+      return;
+    }
     if (editingPriceItem && editingPrice > 0) {
       // Lấy thông tin món trước khi cập nhật để ghi log UPDATE_PRICE
       const targetCategory = localMenuCategories.find((c) => c.name === editingPriceItem.categoryName);
@@ -461,6 +659,15 @@ const MenuView: React.FC<MenuViewProps> = ({
 
       // Gọi callback để cập nhật menu ở cấp ứng dụng
       onUpdateMenuCategories(updatedCategories);
+
+      // Giá món gốc luôn bị merge ghi đè về giá trong code khi tải lại —
+      // giá sửa trên máy chỉ bền sau khi đồng bộ log vào code gốc.
+      const isDefaultItem = MENU_CATEGORIES.some((c) =>
+        c.items.some((i) => i.id === editingPriceItem.itemId)
+      );
+      if (isDefaultItem && targetItem && oldPrice !== editingPrice) {
+        setToastMessage('Đã lưu tạm — xuất Log để đồng bộ giá vào code gốc.');
+      }
     }
   };
 
@@ -483,6 +690,8 @@ const MenuView: React.FC<MenuViewProps> = ({
 
       // Gọi callback để cập nhật menu ở cấp ứng dụng
       onUpdateMenuCategories(updatedCategories);
+      // Tạo lại nhóm trùng tên nhóm gốc đã xóa → gỡ tombstone tên nhóm
+      onRestoreCategory?.(newCategory);
     }
   };
 
@@ -498,18 +707,31 @@ const MenuView: React.FC<MenuViewProps> = ({
 
       // Gọi callback để cập nhật menu ở cấp ứng dụng
       onUpdateMenuCategories(updatedCategories);
+      // Đổi tên nhóm gốc: tombstone tên cũ để merge không hồi sinh bản gốc
+      // bên cạnh bản đã đổi tên; gỡ tombstone tên mới nếu trùng nhóm đã xóa
+      onDeleteCategory?.(oldName);
+      onRestoreCategory?.(newCategory);
     }
   };
 
   const handleDeleteCategory = (categoryName: string) => {
-    if (localMenuCategories.length > 1) {
-      const updatedCategories = localMenuCategories.filter((cat) => cat.name !== categoryName);
-      setLocalMenuCategories(updatedCategories);
-      setSelectedCategory(updatedCategories[0].name);
+    if (localMenuCategories.length <= 1) return;
+    const targetCategory = localMenuCategories.find((c) => c.name === categoryName);
+    setConfirmAction({
+      message: `Xóa nhóm "${categoryName}" (${targetCategory?.items.length ?? 0} món)?`,
+      onConfirm: () => performDeleteCategory(categoryName),
+    });
+  };
 
-      // Gọi callback để cập nhật menu ở cấp ứng dụng
-      onUpdateMenuCategories(updatedCategories);
-    }
+  const performDeleteCategory = (categoryName: string) => {
+    const updatedCategories = localMenuCategories.filter((cat) => cat.name !== categoryName);
+    setLocalMenuCategories(updatedCategories);
+    setSelectedCategory(updatedCategories[0].name);
+
+    // Gọi callback để cập nhật menu ở cấp ứng dụng
+    onUpdateMenuCategories(updatedCategories);
+    // Tombstone tên nhóm: không có dòng này, merge sẽ hồi sinh nhóm gốc
+    onDeleteCategory?.(categoryName);
   };
 
   const handleCopyLogJson = async () => {
@@ -550,17 +772,19 @@ const MenuView: React.FC<MenuViewProps> = ({
 
   const handleClearLog = () => {
     if (pendingLogs.length === 0) return;
-    const confirmed = window.confirm(
-      `Xóa toàn bộ ${pendingLogs.length} log thay đổi? Chỉ xóa sau khi đã đồng bộ vào code gốc.`
-    );
-    if (!confirmed) return;
-    try {
-      localStorage.removeItem(LOG_STORAGE_KEY);
-    } catch (err) {
-      console.error('[MenuView] Failed to clear log:', err);
-    }
-    setPendingLogs([]);
-    setShowLogModal(false);
+    // Dùng ConfirmDialog của app: window.confirm bị nuốt trên iOS WKWebView
+    setConfirmAction({
+      message: `Xóa toàn bộ ${pendingLogs.length} log thay đổi? Chỉ xóa sau khi đã đồng bộ vào code gốc.`,
+      onConfirm: () => {
+        try {
+          localStorage.removeItem(LOG_STORAGE_KEY);
+        } catch (err) {
+          console.error('[MenuView] Failed to clear log:', err);
+        }
+        setPendingLogs([]);
+        setShowLogModal(false);
+      },
+    });
   };
 
   const handleExportFullMenu = async () => {
@@ -590,284 +814,283 @@ const MenuView: React.FC<MenuViewProps> = ({
     setShowLogModal(true);
   };
 
-  const categoryFormStyle: React.CSSProperties = {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '8px',
-    marginBottom: '16px',
-  };
-
-  const categoryStyle: React.CSSProperties = {
-    padding: '8px 16px',
-    backgroundColor: '#374151',
-    color: 'white',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    marginRight: '8px',
-    marginBottom: '8px',
-  };
-
-  const activeCategoryStyle: React.CSSProperties = {
-    ...categoryStyle,
-    backgroundColor: '#10b981',
-  };
-
-  const categoriesWrapperStyle: React.CSSProperties = {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '8px',
-    marginBottom: '20px',
-  };
+  // Tìm kiếm thông minh: không dấu, sai thứ tự từ vẫn khớp, khớp cả tên nhóm.
+  const searchTokens = normalizeVietnamese(itemSearch.trim()).split(/\s+/).filter(Boolean);
+  const isItemSearching = searchTokens.length > 0;
+  const visibleItems = isItemSearching
+    ? localMenuCategories
+        .flatMap((cat) => cat.items.map((item) => ({ item, categoryName: cat.name })))
+        .filter(({ item, categoryName }) => {
+          const haystack = normalizeVietnamese(categoryName + ' ' + item.name);
+          return searchTokens.every((token) => haystack.includes(token));
+        })
+        .map(({ item, categoryName }) => {
+          const normalizedName = normalizeVietnamese(item.name);
+          const query = searchTokens.join(' ');
+          const rank = normalizedName === query ? 0 : normalizedName.startsWith(query) ? 1 : 2;
+          return { item, categoryName, rank };
+        })
+        .sort((a, b) => a.rank - b.rank)
+    : (localMenuCategories
+        .find((c) => c.name === selectedCategory)
+        ?.items.map((item) => ({ item, categoryName: selectedCategory })) ?? []);
+  const totalItemCount = localMenuCategories.reduce((sum, c) => sum + c.items.length, 0);
+  const selectedCategoryObj = localMenuCategories.find((c) => c.name === selectedCategory);
 
   return (
     <div style={containerStyle}>
       <div style={wrapperStyle}>
         <div style={headerStyle}>
-          <h1 style={titleStyle}>Quản Lý Menu</h1>
-          <button
-            onClick={onBack}
-            style={backButtonStyle}
-            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#1f2937')}
-            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#6b7280')}
-          >
-            Quay lại
+          <div>
+            <h1 style={titleStyle}>Quản Lý Menu</h1>
+            <div style={subtitleStyle}>
+              {totalItemCount} món · {localMenuCategories.length} nhóm
+            </div>
+          </div>
+          <button type="button" style={backBtnStyle} onClick={onBack}>
+            ← Quay lại
           </button>
         </div>
 
-        {/* Toolbar: Log & Export */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '10px',
-            marginBottom: '16px',
-          }}
-        >
-          <button
-            style={logButtonStyle}
-            onClick={handleOpenLogModal}
-            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#374151')}
-            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-surface, #1f2937)')}
-          >
+        <div style={toolbarStyle}>
+          <button type="button" style={toolBtnStyle} onClick={handleOpenLogModal}>
             📋 Log Thay Đổi ({pendingLogs.length})
           </button>
-          <button
-            style={exportButtonStyle}
-            onClick={handleExportFullMenu}
-            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#374151')}
-            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-surface, #1f2937)')}
-          >
+          <button type="button" style={toolBtnStyle} onClick={() => void handleExportFullMenu()}>
             📤 Xuất Full Menu Thiết Bị
           </button>
         </div>
 
-        <div style={categoriesWrapperStyle}>
-          <div style={{ width: '100%' }}>
-            {showCategoryForm ? (
-              <div style={categoryFormStyle}>
-                <input
-                  style={inputStyle}
-                  type="text"
-                  placeholder="Tên nhóm mới"
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                />
-                <button style={addButtonStyle} onClick={handleAddCategory}>
-                  Thêm nhóm
-                </button>
-                <button
-                  style={backButtonStyle}
-                  onClick={() => {
-                    setShowCategoryForm(false);
-                    setNewCategory('');
-                  }}
-                >
-                  Hủy
-                </button>
+        <div style={searchWrapStyle}>
+          <input
+            value={itemSearch}
+            onChange={(e) => setItemSearch(e.target.value)}
+            placeholder="Tìm món theo tên hoặc nhóm… (vd: sinh tố, kem bo)"
+            style={searchInputStyle}
+            aria-label="Tìm kiếm món trong menu"
+          />
+          {itemSearch && (
+            <button
+              type="button"
+              style={searchClearBtnStyle}
+              onClick={() => setItemSearch('')}
+              aria-label="Xóa tìm kiếm"
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div>
+          <div style={labelStyle}>Nhóm món</div>
+          <div style={{ ...chipsRowStyle, marginTop: '8px' }}>
+            {localMenuCategories.map((category) => (
+              <button
+                key={category.name}
+                type="button"
+                style={
+                  category.name === selectedCategory && !isItemSearching
+                    ? chipActiveStyle
+                    : chipBaseStyle
+                }
+                onClick={() => {
+                  setSelectedCategory(category.name);
+                  setItemSearch('');
+                }}
+              >
+                {category.name}
+                <span style={{ opacity: 0.75, marginLeft: '6px', fontSize: '12px' }}>
+                  {category.items.length}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {showCategoryForm ? (
+          <div style={formCardStyle}>
+            <input
+              style={inputStyle}
+              type="text"
+              placeholder="Tên nhóm mới"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+            />
+            <button type="button" style={addBtnStyle} onClick={handleAddCategory}>
+              Thêm nhóm
+            </button>
+            <button
+              type="button"
+              style={smallBtnStyle}
+              onClick={() => {
+                setShowCategoryForm(false);
+                setNewCategory('');
+              }}
+            >
+              Hủy
+            </button>
+          </div>
+        ) : editingCategory === selectedCategory ? (
+          <div style={formCardStyle}>
+            <input
+              style={inputStyle}
+              type="text"
+              placeholder="Tên nhóm mới"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+            />
+            <button
+              type="button"
+              style={addBtnStyle}
+              onClick={() => handleEditCategory(selectedCategory)}
+            >
+              Lưu tên nhóm
+            </button>
+            <button
+              type="button"
+              style={smallBtnStyle}
+              onClick={() => {
+                setEditingCategory(null);
+                setNewCategory('');
+              }}
+            >
+              Hủy
+            </button>
+          </div>
+        ) : (
+          <div style={sectionActionsStyle}>
+            <button type="button" style={smallBtnStyle} onClick={() => setShowCategoryForm(true)}>
+              + Thêm nhóm mới
+            </button>
+            <button
+              type="button"
+              style={smallBtnStyle}
+              onClick={() => {
+                setEditingCategory(selectedCategory);
+                setNewCategory('');
+              }}
+            >
+              Sửa tên nhóm
+            </button>
+            <button
+              type="button"
+              style={{
+                ...smallDangerBtnStyle,
+                opacity: localMenuCategories.length <= 1 ? 0.45 : 1,
+                cursor: localMenuCategories.length <= 1 ? 'not-allowed' : 'pointer',
+              }}
+              disabled={localMenuCategories.length <= 1}
+              onClick={() => handleDeleteCategory(selectedCategory)}
+            >
+              Xóa nhóm ({selectedCategoryObj?.items.length ?? 0} món)
+            </button>
+          </div>
+        )}
+
+        <div>
+          <div style={labelStyle}>Thêm món vào “{selectedCategory}”</div>
+          <form
+            style={{ ...formCardStyle, marginTop: '8px' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddItem();
+            }}
+          >
+            <input
+              style={inputStyle}
+              type="text"
+              placeholder="Tên món"
+              value={newItem.name}
+              onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
+            />
+            <input
+              style={inputStyle}
+              type="number"
+              placeholder="Giá (đ)"
+              value={newItem.price || ''}
+              onChange={(e) => setNewItem({ ...newItem, price: Number(e.target.value) })}
+            />
+            <button type="submit" style={addBtnStyle}>
+              Thêm món
+            </button>
+          </form>
+        </div>
+
+        <div>
+          <div style={labelStyle}>
+            {isItemSearching
+              ? 'Kết quả tìm kiếm (' + visibleItems.length + ')'
+              : selectedCategory + ' (' + visibleItems.length + ' món)'}
+          </div>
+          <div style={{ ...listStyle, marginTop: '8px' }}>
+            {visibleItems.length === 0 ? (
+              <div style={emptyStyle}>
+                {isItemSearching
+                  ? 'Không tìm thấy món nào — thử gõ tên khác.'
+                  : 'Chưa có món nào trong nhóm này. Thêm món ở form phía trên.'}
               </div>
             ) : (
-              <button style={addButtonStyle} onClick={() => setShowCategoryForm(true)}>
-                + Thêm nhóm mới
-              </button>
+              visibleItems.map(({ item, categoryName }) => {
+                const isEditing =
+                  editingPriceItem?.categoryName === categoryName &&
+                  editingPriceItem?.itemId === item.id;
+                return (
+                  <div key={categoryName + '-' + item.id} style={itemCardStyle}>
+                    <div style={itemInfoStyle}>
+                      <div style={itemNameStyle}>{item.name}</div>
+                      <div style={itemMetaStyle}>
+                        <span style={priceStyle}>
+                          {isEditing ? 'Giá mới' : item.price.toLocaleString() + 'đ'}
+                        </span>
+                        {isItemSearching && <span style={catTagStyle}>{categoryName}</span>}
+                      </div>
+                    </div>
+                    {isEditing ? (
+                      <>
+                        <input
+                          type="number"
+                          style={priceInputStyle}
+                          value={editingPrice}
+                          onChange={(e) => setEditingPrice(Number(e.target.value))}
+                          min="0"
+                          step="1000"
+                          aria-label="Giá mới"
+                        />
+                        <div style={rowBtnsStyle}>
+                          <button type="button" style={saveBtnStyle} onClick={handleSavePrice}>
+                            Lưu
+                          </button>
+                          <button type="button" style={cancelBtnStyle} onClick={handleCancelEditPrice}>
+                            Hủy
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div style={rowBtnsStyle}>
+                        <button
+                          type="button"
+                          style={editBtnStyle}
+                          onClick={() => handleStartEditPrice(categoryName, item.id, item.price)}
+                        >
+                          Sửa giá
+                        </button>
+                        <button
+                          type="button"
+                          style={deleteBtnStyle}
+                          onClick={() => handleDeleteItem(categoryName, item.id)}
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
-
-          {localMenuCategories.map((category) => (
-            <div key={category.name} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {editingCategory === category.name ? (
-                <div style={categoryFormStyle}>
-                  <input
-                    style={inputStyle}
-                    type="text"
-                    placeholder="Tên nhóm mới"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                  />
-                  <button style={addButtonStyle} onClick={() => handleEditCategory(category.name)}>
-                    Lưu
-                  </button>
-                  <button
-                    style={backButtonStyle}
-                    onClick={() => {
-                      setEditingCategory(null);
-                      setNewCategory('');
-                    }}
-                  >
-                    Hủy
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <button
-                    style={category.name === selectedCategory ? activeCategoryStyle : categoryStyle}
-                    onClick={() => setSelectedCategory(category.name)}
-                  >
-                    {category.name}
-                  </button>
-                  <button
-                    style={{ ...deleteButtonStyle, padding: '4px 8px' }}
-                    onClick={() => setEditingCategory(category.name)}
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    style={{ ...deleteButtonStyle, padding: '4px 8px' }}
-                    onClick={() => handleDeleteCategory(category.name)}
-                    disabled={localMenuCategories.length <= 1}
-                  >
-                    Xóa
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div style={formStyle}>
-          <input
-            style={inputStyle}
-            type="text"
-            placeholder="Tên món"
-            value={newItem.name}
-            onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
-          />
-          <input
-            style={inputStyle}
-            type="number"
-            placeholder="Giá"
-            value={newItem.price || ''}
-            onChange={(e) => setNewItem({ ...newItem, price: Number(e.target.value) })}
-          />
-          <button
-            style={addButtonStyle}
-            onClick={handleAddItem}
-            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#059669')}
-            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#10b981')}
-          >
-            Thêm vào {selectedCategory}
-          </button>
-        </div>
-
-        <div style={{ overflowX: 'auto' }}>
-          <table style={tableStyle}>
-            <thead>
-              <tr>
-                <th style={cellStyle}>Tên món</th>
-                <th style={cellStyle}>Giá</th>
-                <th style={cellStyle}>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {localMenuCategories
-                .find((category) => category.name === selectedCategory)
-                ?.items.map((item) => {
-                  const isEditing =
-                    editingPriceItem?.categoryName === selectedCategory &&
-                    editingPriceItem?.itemId === item.id;
-                  return (
-                    <tr key={item.id}>
-                      <td style={cellStyle}>{item.name}</td>
-                      <td style={cellStyle}>
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            style={priceInputStyle}
-                            value={editingPrice}
-                            onChange={(e) => setEditingPrice(Number(e.target.value))}
-                            min="0"
-                            step="1000"
-                          />
-                        ) : (
-                          item.price.toLocaleString() + 'đ'
-                        )}
-                      </td>
-                      <td style={cellStyle}>
-                        {isEditing ? (
-                          <>
-                            <button
-                              style={saveButtonStyle}
-                              onClick={handleSavePrice}
-                              onMouseOver={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#059669')
-                              }
-                              onMouseOut={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#10b981')
-                              }
-                            >
-                              Lưu
-                            </button>
-                            <button
-                              style={cancelButtonStyle}
-                              onClick={handleCancelEditPrice}
-                              onMouseOver={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#4b5563')
-                              }
-                              onMouseOut={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#6b7280')
-                              }
-                            >
-                              Hủy
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              style={editButtonStyle}
-                              onClick={() =>
-                                handleStartEditPrice(selectedCategory, item.id, item.price)
-                              }
-                              onMouseOver={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#2563eb')
-                              }
-                              onMouseOut={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#3b82f6')
-                              }
-                            >
-                              Sửa giá
-                            </button>
-                            <button
-                              style={deleteButtonStyle}
-                              onClick={() => handleDeleteItem(selectedCategory, item.id)}
-                              onMouseOver={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#dc2626')
-                              }
-                              onMouseOut={(e) =>
-                                (e.currentTarget.style.backgroundColor = '#ef4444')
-                              }
-                            >
-                              Xóa
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
         </div>
       </div>
+
 
       {/* Log Modal */}
       {showLogModal && (
@@ -1022,6 +1245,16 @@ const MenuView: React.FC<MenuViewProps> = ({
         </div>
       )}
       {toastMessage && <Toast message={toastMessage} onDone={() => setToastMessage(null)} durationMs={2600} />}
+      {confirmAction && (
+        <ConfirmDialog
+          message={confirmAction.message}
+          onConfirm={() => {
+            confirmAction.onConfirm();
+            setConfirmAction(null);
+          }}
+          onCancel={() => setConfirmAction(null)}
+        />
+      )}
     </div>
   );
 };
