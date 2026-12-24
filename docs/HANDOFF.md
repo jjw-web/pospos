@@ -1328,3 +1328,26 @@ Message: (dự kiến) fix-data: envelope + newest-wins read, write queue, recon
 Sideloadly cài đè (giữ bundle ID com.bongcafe.pos, KHÔNG xóa app cũ). Lần mở đầu tiên bản vá chụp premigration snapshot + tự chữa IDB cũ
 ### Còn lại (bắt buộc trước khi coi là đóng bug)
 Test tay mục 6.3 trên máy thật: khóa máy/vuốt tắt/force-quit × 5, xóa lịch sử không hồi sinh; TESTING_CHECKLIST 89 items
+
+---
+
+## [2026-12-25] — opencode — Đồng bộ giá menu theo ảnh BongMenu1.jpg (chỉ sửa code)
+### Yêu cầu
+Quản lý gửi `/Users/jjw1_o/Downloads/BongMenu1.jpg` (menu giấy 116 món), yêu sửa toàn bộ giá menu ở web app + app IPA theo ảnh.
+### Thực hiện
+- Đọc ảnh gốc + phóng to 4 cột để chép giá, đối chiếu với `constants.ts` (142 món) bằng script theo id: 77 món đã khớp, **39 món lệch giá cần sửa**, 26 món trong app không có trong ảnh.
+- `constants.ts` — sửa đúng 39 giá (chỉ đổi số tiền, giữ nguyên id/tên/thứ tự): Americano 35k→40k; Sữa chua dẻo hoa quả/bơ/xoài/dâu/mãng cầu/dâu xoài/bơ xoài/bơ dâu 45k→50k, dẻo mít 40k→45k; Hoa quả dầm 9 món 45k→50k, Mít dầm 40k→45k; Nước ép Bưởi 45k→50k, Dưa vàng/Cam/Quýt 40k→45k; Nước ép Mix Bưởi dâu/Roi dâu 45k→50k, Cam táo/Cam cà rốt/Cam quýt/Cam dứa 40k→45k; Sinh tố Kem bơ/Bơ kem mặn/Kem xoài 45k→50k; Đồ uống khác Matcha latte/Cacao 40k→45k, Matcha kem ngậy/Cacao kem ngậy 45k→50k, Sữa chua đánh đá 30k→35k, Sữa chua cafe/cacao/trân châu/nha đam 35k→40k.
+- Verify lại bằng script: 116/116 món trong ảnh khớp giá mới, 0 lệch; git diff đúng 39 dòng giá, không đổi gì khác.
+### Quyết định đã tự đưa ra (quản lý đã chọn qua câu hỏi)
+- **Giữ nguyên 26 món ngoài ảnh** (Đen máy, Trà chanh, Trà lipton sữa, Sữa chua dẻo trắng/cafe/bơ mc/bơ xoài dâu, Bơ mít dầm, Sữa chua hộp, Mơ ngọt, topping thừa, SNACK, SHIP, COLD BREW) — kể cả 2 món trùng tên lệch ảnh: Táo dứa id147 giữ 45k, Kem ngậy topping id134 giữ 5k. Chỉ sửa 39 món chính trong ảnh lệch giá.
+- **Chưa push main, chưa build IPA** theo lựa chọn của quản lý trong ca này — giá mới nằm trong `constants.ts` (nguồn chung web + IPA), sẽ tự áp cho máy cũ qua `mergeMenuWithDefaults` (merge theo id) khi có bản deploy/build mới. Không bump version.
+### Kết quả kiểm tra
+- `./node_modules/.bin/tsc --noEmit` — 0 errors
+- `./node_modules/.bin/eslint . --ext .ts,.tsx` — 0 errors, 0 warnings
+- `./node_modules/.bin/vite build` — thành công (index 246.03 kB / gzip 78.35 kB) — đây là build kiểm tra web, KHÔNG `cap sync`/không đóng IPA theo lệnh quản lý
+### Hướng dẫn cho ca tiếp theo / quản lý
+1. Muốn web có giá mới: commit này push `origin/main` (Vercel auto-deploy). Muốn IPA có giá mới: `npm run build` → `npx cap sync ios` → archive → đóng IPA unsigned như các ca trước.
+2. Test tay sau khi deploy/build: mở POS kiểm tra Americano 40k, Sữa chua dẻo hoa quả 50k, Matcha kem ngậy 50k.
+### Commit cuối cùng của ca này
+Hash: (xem git log)
+Message: menu: sync 39 prices to BongMenu1.jpg printed menu
